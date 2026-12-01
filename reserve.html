@@ -6,36 +6,58 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>예약하기</title>
-    <link rel="stylesheet" href="css/style.css?v=20260813">
+    <title>예약하기 | 서산겨울테마파크</title>
+    <meta name="description" content="서산겨울테마파크 온라인 예약 페이지입니다. 아이스링크, 아이스튜브슬라이드, 강습을 예약하세요.">
+    <link rel="canonical" href="https://kny-kidsplay.com/reserve">
+    <link rel="stylesheet" href="css/style.css?v=20261201">
     <script src="//t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+    <style>
+        .kp-tabs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:16px;}
+        .kp-tab{padding:10px 18px;border:2px solid #0082c8;border-radius:24px;background:#fff;color:#0082c8;font-weight:bold;cursor:pointer;}
+        .kp-tab.active{background:#0082c8;color:#fff;}
+        .kp-notice{max-width:900px;margin:0 auto 20px;background:#f5f9ff;border:1px solid #cfe8f7;border-radius:8px;padding:12px 16px;font-size:.9rem;line-height:1.7;display:none;}
+        .kp-slot{display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:6px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;}
+        .kp-slot small{float:right;color:#0082c8;}
+        .kp-slot.selected{border-color:#0082c8;background:#e0f2fe;}
+        .kp-slot:disabled{background:#f2f2f2;color:#aaa;cursor:not-allowed;}
+        .kp-slot:disabled small{color:#aaa;}
+        .kp-msg{color:#888;font-size:.9rem;padding:8px 0;}
+        .calendar-table td.kp-open{cursor:pointer;font-weight:bold;}
+        .calendar-table td.kp-off{color:#ccc;}
+        .calendar-table td.kp-sel{background:#0082c8;color:#fff;border-radius:6px;}
+        fieldset.kp-fs{border:0;margin:0;padding:0;min-width:0;}
+    </style>
 </head>
-<!-- ⭐️ 예약 화면은 그대로 두고, Blogger에서는 '노출위치 : 예약하기' 팝업만 불러옵니다 -->
+<!-- ⭐️ 예약 화면은 D1 기반, Blogger에서는 '노출위치 : 예약하기' 팝업만 불러옵니다 -->
 <body data-page="예약하기">
-
     <div id="header-placeholder"></div>
 
     <main class="container reserve-container">
-        <h2 style="text-align: center; margin-bottom: 2rem;">예약하기</h2>
+        <h2 style="text-align:center; margin-bottom:2rem;">예약하기</h2>
 
-        <!-- ⭐️ 장소 탭 자리 (예약 페이지를 DB 연동으로 다시 만들 때 장소 목록이 들어갈 곳) -->
-        <div id="location-tabs" class="location-tabs" style="display:flex; gap:10px; justify-content:center; margin-bottom:20px;"></div>
+        <!-- ⭐️ 예약 구분 탭 (D1 programs에서 생성) -->
+        <div id="program-tabs" class="kp-tabs"></div>
+        <div id="program-notice" class="kp-notice"></div>
 
         <div class="reserve-grid">
             <div class="step-box">
-                <div class="step-title">날짜 선택</div>
-                <div class="calendar-header">
-                    <button type="button" id="prevMonth">&lt;</button>
-                    <span id="currentMonth"></span>
-                    <button type="button" id="nextMonth">&gt;</button>
+                <div class="step-title" id="step1Title">날짜 선택</div>
+                <div id="calendarWrap">
+                    <div class="calendar-header">
+                        <button type="button" id="prevMonth">&lt;</button>
+                        <span id="currentMonth"></span>
+                        <button type="button" id="nextMonth">&gt;</button>
+                    </div>
+                    <table class="calendar-table">
+                        <thead>
+                            <tr><th style="color:red">일</th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th style="color:blue">토</th></tr>
+                        </thead>
+                        <tbody id="calendarBody"></tbody>
+                    </table>
+                    <p class="step-desc">원하시는 날짜를 선택하세요.</p>
                 </div>
-                <table class="calendar-table">
-                    <thead>
-                        <tr><th style="color:red">일</th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th style="color:blue">토</th></tr>
-                    </thead>
-                    <tbody id="calendarBody"></tbody>
-                </table>
-                <p class="step-desc">원하시는 날짜를 선택하세요.</p>
+                <!-- 강습: 기수 목록 -->
+                <div id="termList" style="display:none;"></div>
             </div>
 
             <div class="step-box">
@@ -45,72 +67,94 @@
 
             <div class="step-box">
                 <div class="step-title">예약자 정보</div>
-                <p class="step-desc" style="text-align: right; font-size: 0.8rem;">보호자 1인 ~ 4인 예약 가능</p>
-                <form id="reserveForm" class="detail-form">
-                    <input type="hidden" id="date" name="date" required>
+                <p class="step-desc" id="peopleNote" style="text-align:right; font-size:0.8rem;"></p>
+
+                <form id="reserveForm" class="detail-form" novalidate>
+                    <input type="hidden" id="date" name="date">
+                    <input type="hidden" id="slotId" name="slotId">
+
+                    <!-- 강습 전용 -->
+                    <fieldset class="kp-fs" data-mode="course" hidden disabled>
+                        <div class="form-row">
+                            <label>수강생 이름 *</label>
+                            <input type="text" id="studentName" required>
+                        </div>
+                        <div class="form-row">
+                            <label>수강생 생년월일 *</label>
+                            <div class="flex-row">
+                                <input type="number" id="sBirthYear" placeholder="YYYY" style="width:35%" required> 년
+                                <input type="number" id="sBirthMonth" placeholder="MM" style="width:25%" required> 월
+                                <input type="number" id="sBirthDay" placeholder="DD" style="width:25%" required> 일
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <label>특이사항 (선택)</label>
+                            <input type="text" id="studentNote" placeholder="건강상태 등 안전관리에 필요한 사항">
+                        </div>
+                    </fieldset>
 
                     <div class="form-row">
-                        <label>이름 *</label>
+                        <label id="nameLabel">이름 *</label>
                         <input type="text" id="name" required>
                     </div>
-
-                    <div class="form-row">
-                        <label>이메일 *</label>
-                        <div class="flex-row">
-                            <input type="text" id="email1" style="width:40%" required> @
-                            <input type="text" id="email2" style="width:50%" required>
-                        </div>
-                    </div>
-
                     <div class="form-row">
                         <label>연락처 *</label>
                         <div class="flex-row">
                             <select id="phone1" style="width:30%"><option>010</option></select> -
-                            <input type="text" id="phone2" style="width:30%" maxlength="4" required> -
-                            <input type="text" id="phone3" style="width:30%" maxlength="4" required>
+                            <input type="text" id="phone2" style="width:30%" maxlength="4" inputmode="numeric" required> -
+                            <input type="text" id="phone3" style="width:30%" maxlength="4" inputmode="numeric" required>
                         </div>
                     </div>
 
-                    <div class="form-row">
-                        <label>생년월일 *</label>
-                        <div class="flex-row">
-                            <input type="number" id="birthYear" placeholder="YYYY" style="width:35%" required> 년
-                            <input type="number" id="birthMonth" placeholder="MM" style="width:25%" required> 월
-                            <input type="number" id="birthDay" placeholder="DD" style="width:25%" required> 일
+                    <!-- 아이스링크·튜브 전용 -->
+                    <fieldset class="kp-fs" data-mode="daily">
+                        <div class="form-row">
+                            <label>이메일 *</label>
+                            <div class="flex-row">
+                                <input type="text" id="email1" style="width:40%" required> @
+                                <input type="text" id="email2" style="width:50%" required>
+                            </div>
                         </div>
-                    </div>
-
-                    <div class="form-row">
-                        <label>주소 *</label>
-                        <div class="flex-row" style="margin-bottom: 5px;">
-                            <input type="text" id="postcode" placeholder="우편번호" readonly style="width:50%; background:#f0f0f0;">
-                            <button type="button" onclick="execDaumPostcode()" class="btn-black">주소 검색</button>
+                        <div class="form-row">
+                            <label>생년월일 *</label>
+                            <div class="flex-row">
+                                <input type="number" id="birthYear" placeholder="YYYY" style="width:35%" required> 년
+                                <input type="number" id="birthMonth" placeholder="MM" style="width:25%" required> 월
+                                <input type="number" id="birthDay" placeholder="DD" style="width:25%" required> 일
+                            </div>
                         </div>
-                        <input type="text" id="address1" placeholder="기본주소" readonly style="width:100%; margin-bottom:5px; background:#f0f0f0;" required>
-                        <input type="text" id="address2" placeholder="상세주소" style="width:100%;" required>
-                        <!-- ⭐️ 주소 안내 문구 자리 (DB 연동 시 장소별 문구가 들어감, 없으면 안 보임) -->
-                        <p id="address-notice" style="color:#dc3545; font-size:0.85rem; margin:5px 0 0; display:none;"></p>
-                    </div>
-
-                    <div class="form-row">
-                        <label>인원 *</label>
-                        <div class="counter-box">
-                            <button type="button" id="btnMinus">-</button>
-                            <input type="number" id="people" value="1" min="1" max="4" readonly>
-                            <button type="button" id="btnPlus">+</button>
+                        <div class="form-row">
+                            <label>주소 *</label>
+                            <div class="flex-row" style="margin-bottom:5px;">
+                                <input type="text" id="postcode" placeholder="우편번호" readonly style="width:50%; background:#f0f0f0;">
+                                <button type="button" onclick="execDaumPostcode()" class="btn-black">주소 검색</button>
+                            </div>
+                            <input type="text" id="address1" placeholder="기본주소" readonly style="width:100%; margin-bottom:5px; background:#f0f0f0;" required>
+                            <input type="text" id="address2" placeholder="상세주소" style="width:100%;">
+                            <p id="address-notice" style="color:#dc3545; font-size:0.85rem; margin:5px 0 0; display:none;"></p>
                         </div>
-                    </div>
+                        <div class="form-row">
+                            <label>인원 *</label>
+                            <div class="counter-box">
+                                <button type="button" id="btnMinus">-</button>
+                                <input type="number" id="people" value="1" min="1" max="4" readonly>
+                                <button type="button" id="btnPlus">+</button>
+                            </div>
+                        </div>
+                    </fieldset>
 
                     <div class="privacy-box">
                         <strong>개인정보 수집 및 이용 안내</strong>
-                        <p>- 수집항목: 성명, 이메일, 연락처, 생년월일, 주소</p>
-                        <p>- 이용목적: 예약 관리 및 본인 확인</p>
+                        <p>- 수집항목: <span id="privacyItems"></span></p>
+                        <p>- 이용목적: 예약 관리, 본인 확인, 운영 관련 안내</p>
+                        <p>- 보유기간: 해당 시설 운영기간 종료 후 1년 (관계 법령에 따라 보존이 필요한 경우 그 기간)</p>
+                        <p>- 예약 정보는 Cloudflare, Inc.의 국외 서버에 저장됩니다. 자세한 내용은 <a href="/privacy" target="_blank">개인정보처리방침</a> 제7조를 확인하세요.</p>
                         <label class="privacy-agree">
                             <input type="checkbox" id="privacyAgree" required> (필수) 개인정보 수집 및 이용에 동의합니다.
                         </label>
                     </div>
 
-                    <button type="submit" class="submit-btn" style="margin-top: 1rem;">예약 신청하기</button>
+                    <button type="submit" class="submit-btn" id="submitBtn" style="margin-top:1rem;">예약 신청하기</button>
                 </form>
             </div>
         </div>
@@ -118,10 +162,8 @@
 
     <div id="footer-placeholder"></div>
 
-    <!-- 기존 예약 스크립트 (그대로 유지) -->
     <script src="js/main.js?v=20260813"></script>
-    <script src="js/reserve.js?v=20260813"></script>
-
+    <script src="js/reserve.js?v=20261201"></script>
     <script>
         async function loadIncludes() {
             function runScripts(box) {
@@ -135,11 +177,9 @@
                 const headerBox = document.getElementById('header-placeholder');
                 headerBox.innerHTML = await (await fetch('header.html?v=' + Date.now())).text();
                 runScripts(headerBox);
-
                 const footerBox = document.getElementById('footer-placeholder');
                 footerBox.innerHTML = await (await fetch('footer.html?v=' + Date.now())).text();
                 runScripts(footerBox);
-
                 const menuToggle = document.getElementById('menuToggle');
                 const navMenu = document.getElementById('navMenu');
                 if (menuToggle && navMenu) {
@@ -149,7 +189,6 @@
         }
         loadIncludes();
 
-        // 다음 우편번호 검색 (기존 그대로)
         function execDaumPostcode() {
             new daum.Postcode({
                 oncomplete: function (data) {
@@ -161,7 +200,7 @@
         }
     </script>
 
-    <!-- ⭐️ Blogger 팝업만 처리 (예약하기 페이지에는 Blogger 본문을 넣지 않음) -->
+    <!-- ⭐️ Blogger 팝업만 처리 (손대지 않음) -->
     <script src="js/blogger-content.js?v=20260813"></script>
 </body>
 </html>
