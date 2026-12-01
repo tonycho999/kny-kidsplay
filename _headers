@@ -1,0 +1,14 @@
+/kny-admin/*
+  X-Robots-Tag: noindex, nofollow
+
+/check
+  X-Robots-Tag: noindex, nofollow
+
+/check.html
+  X-Robots-Tag: noindex, nofollow
+
+/api/*
+  X-Robots-Tag: noindex, nofollow
+
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
