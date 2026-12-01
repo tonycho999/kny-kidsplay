@@ -1,64 +1,91 @@
 <style>
-    /* 푸터 전체 배경색 (헤더와 동일한 블루 그라데이션) */
     footer {
         background: linear-gradient(135deg, #0082c8, #005c97) !important;
         color: #ffffff !important;
         border-top: none !important;
     }
-    
-    /* 회사 이름 스타일 */
     footer .company-name {
         color: #ffffff !important;
         font-weight: bold;
         font-size: 1.2rem;
         margin-bottom: 10px;
     }
-    
-    /* 하단 상세 정보 글자색 (살짝 연한 하늘색으로 가독성 확보) */
     footer .footer-info {
-        color: #e0f2fe !important; 
+        color: #e0f2fe !important;
         line-height: 1.6;
     }
-    
-    /* 구분선(|) 색상 */
     footer .divider {
         color: #7dd3fc !important;
         margin: 0 5px;
     }
-    
-    /* 이메일 링크 색상 및 호버 효과 */
     footer a {
         color: #bae6fd !important;
         text-decoration: none;
         transition: color 0.3s ease;
     }
-    
     footer a:hover {
-        color: #ffeaa7 !important; /* 마우스 올리면 귀여운 노란색으로 변함 */
+        color: #ffeaa7 !important;
         text-decoration: underline;
     }
-    
-    /* 카피라이트 문구 색상 */
+
+    /* ⭐️ 약관 링크 */
+    footer .footer-links {
+        margin-bottom: 14px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        font-size: 0.95rem;
+    }
+    footer .footer-links a {
+        color: #ffffff !important;
+        font-weight: 500;
+    }
+    footer .footer-links a.strong {
+        font-weight: 700;
+        color: #ffeaa7 !important;
+    }
+
     footer .copyright {
         margin-top: 15px;
         color: #bae6fd;
         font-size: 0.9em;
     }
+
+    @media (max-width: 768px) {
+        footer .footer-info span { display: inline-block; }
+        footer .footer-links { line-height: 2; }
+    }
 </style>
 
 <footer>
+    <!-- ⭐️ 약관 링크 -->
+    <div class="footer-links">
+        <a href="terms.html">이용약관</a>
+        <span class="divider">|</span>
+        <a href="privacy.html" class="strong">개인정보처리방침</a>
+        <span class="divider">|</span>
+        <a href="refund.html">취소·환불규정</a>
+    </div>
+
     <div class="company-name">케이앤와이 주식회사 (KNY Company)</div>
     <div class="footer-info">
-        <span>대표 : 강경란</span> <span class="divider">|</span> 
+        <span>대표 : 강경란</span> <span class="divider">|</span>
         <span>주소 : 서울 노원구 상계동 1320, 상가동 2층</span><br>
-        <span>사업자등록번호 : 388-81-01529</span> <span class="divider">|</span> 
+        <span>사업자등록번호 : 388-81-01529</span> <span class="divider">|</span>
         <span>통신판매업신고 : 신고면제</span><br>
-        <span>전화 : 010-8115-9632</span> <span class="divider">|</span> 
-        <span>메일 : 
+        <span>전화 : <a href="tel:1566-9245">1566-9245</a></span> <span class="divider">|</span>
+        <span>메일 :
             <!--email_off-->
             <a href="mailto:kny-company@naver.com">kny-company@naver.com</a>
             <!--/email_off-->
         </span>
     </div>
-    <div class="copyright">&copy; 2026 KNY Company. All Rights Reserved.</div>
+    <div class="copyright">&copy; <span id="kp-year">2026</span> KNY Company. All Rights Reserved.</div>
 </footer>
+
+<script>
+    // ⭐️ 연도 자동 변경 (겨울 시즌이 해를 넘겨도 맞게 표시)
+    (function () {
+        var y = document.getElementById('kp-year');
+        if (y) y.textContent = new Date().getFullYear();
+    })();
+</script>
