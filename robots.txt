@@ -1,0 +1,11 @@
+# kny-kidsplay.com
+User-agent: *
+Allow: /
+Disallow: /kny-admin/
+Disallow: /api/
+Disallow: /check
+
+# 다음 웹마스터도구에서 받은 PIN 줄을 아래에 그대로 붙여넣으세요
+#DaumWebMasterTool:여기에_발급받은_PIN코드
+
+Sitemap: https://kny-kidsplay.com/sitemap.xml
