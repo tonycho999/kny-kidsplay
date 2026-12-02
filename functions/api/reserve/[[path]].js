@@ -273,6 +273,38 @@ async function handleLookup(db, request) {
   });
 }
 
+// 고객 취소: 예약번호 + 이름 + 연락처가 모두 맞아야 함
+async function handleCancel(db, request) {
+  let b;
+  try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
+  const name = clip(b.name, 30);
+  const phone = clip(b.phone, 20).replace(/\D/g, '');
+  const code = clip(b.code, 20).toUpperCase();
+  if (!name || !/^01\d{8,9}$/.test(phone) || !/^KY\d{6}[A-Z0-9]{6}$/.test(code))
+    return json({ error: '예약 정보를 확인해 주세요.' }, 400);
+
+  const r = await db.prepare(
+    `SELECT r.id, r.status, r.date, r.start_time,
+            (SELECT COUNT(*) FROM checkins c WHERE c.reservation_id = r.id) AS checkins
+     FROM reservations r WHERE r.reservation_code=? AND r.name=? AND r.phone=?`)
+    .bind(code, name, phone).first();
+  if (!r) return json({ error: '예약을 찾을 수 없습니다.' }, 404);
+  if (r.status === 'cancelled') return json({ error: '이미 취소된 예약입니다.' }, 409);
+  if (r.checkins) return json({ error: '입장 기록이 있는 예약은 온라인으로 취소할 수 없습니다. 고객센터로 문의해 주세요.' }, 409);
+
+  const rule = await getRule(db);
+  const cut = (rule && Number(rule.cancel_cutoff_min)) || 0;
+  if (Date.now() >= kst(r.date, r.start_time) - cut * 60000)
+    return json({ error: '온라인 취소 가능 시간이 지났습니다. 고객센터로 문의해 주세요.' }, 409);
+
+  const res = await db.prepare(
+    `UPDATE reservations
+     SET status='cancelled', cancelled_at=strftime('%Y-%m-%dT%H:%M:%SZ','now'),
+         cancelled_by='customer', cancel_reason='고객 취소'
+     WHERE id=? AND status!='cancelled'`).bind(r.id).run();
+  if (!res.meta.changes) return json({ error: '이미 취소된 예약입니다.' }, 409);
+  return json({ ok: true });
+}
 
 // ---------- 라우터 ----------
 export async function onRequest({ request, env, params }) {
@@ -291,3 +323,6 @@ export async function onRequest({ request, env, params }) {
     return json({ error: '서버 오류가 발생했습니다.' }, 500);
   }
 }
+
+    if (request.method === 'POST' && path === 'lookup') return await handleLookup(db, request);
+    if (request.method === 'POST' && path === 'cancel') return await handleCancel(db, request);   // 🆕
