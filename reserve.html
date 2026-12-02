@@ -11,7 +11,7 @@
     <link rel="canonical" href="https://kny-kidsplay.com/reserve">
     <link rel="stylesheet" href="css/style.css?v=20261201">
     <script src="//t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
-    <!-- 🆕 QR코드 생성 -->
+    <!-- QR코드 생성 -->
     <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
     <style>
         .kp-tabs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:16px;}
@@ -28,7 +28,7 @@
         .calendar-table td.kp-off{color:#ccc;}
         .calendar-table td.kp-sel{background:#0082c8;color:#fff;border-radius:6px;}
         fieldset.kp-fs{border:0;margin:0;padding:0;min-width:0;}
-        /* 🆕 예약증(QR) 팝업 */
+        /* 예약증(QR) 팝업 */
         .kp-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px;}
         .kp-modal[hidden]{display:none !important;}
         .kp-ticket{background:#fff;border-radius:14px;max-width:360px;width:100%;padding:22px 20px;text-align:center;max-height:92vh;overflow:auto;}
@@ -42,6 +42,11 @@
         .kp-tbtns{display:flex;gap:8px;}
         .kp-btn{flex:1;padding:11px;border-radius:8px;border:0;background:#0082c8;color:#fff;font-weight:bold;text-decoration:none;cursor:pointer;font-size:.95rem;}
         .kp-btn-line{background:#fff;color:#0082c8;border:2px solid #0082c8;}
+        /* ⚠️ kp-test: 테스트 안내 (정식 오픈 시 삭제) */
+        .kp-test-banner{max-width:900px;margin:0 auto 20px;background:#fff3cd;border:2px solid #dc3545;border-radius:10px;padding:14px 18px;color:#842029;line-height:1.6;font-size:.95rem;}
+        .kp-test-banner strong{display:block;font-size:1.1rem;margin-bottom:4px;}
+        .kp-test-banner p{margin:2px 0;}
+        .kp-test-note{color:#dc3545;font-weight:bold;font-size:.88rem;margin:10px 0 0;text-align:center;}
     </style>
 </head>
 <!-- ⭐️ 예약 화면은 D1 기반, Blogger에서는 '노출위치 : 예약하기' 팝업만 불러옵니다 -->
@@ -50,6 +55,14 @@
 
     <main class="container reserve-container">
         <h2 style="text-align:center; margin-bottom:2rem;">예약하기</h2>
+
+        <!-- ⚠️ kp-test: 테스트 안내 (정식 오픈 시 이 블록 삭제) -->
+        <div class="kp-test-banner" role="alert">
+            <strong>⚠️ 현재 예약 시스템 테스트 중입니다. 예약을 진행하지 마세요.</strong>
+            <p>지금 신청한 예약은 <b>실제 예약으로 인정되지 않으며</b>, 발급된 QR코드로는 <b>입장할 수 없습니다.</b></p>
+            <p>테스트 예약은 정식 오픈 전에 모두 삭제됩니다. 정식 예약 오픈 일정은 공지사항을 확인해 주세요.</p>
+        </div>
+        <!-- /kp-test -->
 
         <!-- ⭐️ 예약 구분 탭 (D1 locations에서 생성) -->
         <div id="program-tabs" class="kp-tabs"></div>
@@ -170,16 +183,21 @@
                         </label>
                     </div>
 
+                    <!-- ⚠️ kp-test (정식 오픈 시 삭제) -->
+                    <p class="kp-test-note">⚠️ 테스트 기간에는 예약이 실제로 접수되지 않습니다.</p>
+
                     <button type="submit" class="submit-btn" id="submitBtn" style="margin-top:1rem;">예약 신청하기</button>
                 </form>
             </div>
         </div>
     </main>
 
-    <!-- 🆕 예약증(QR) 팝업 -->
+    <!-- 예약증(QR) 팝업 -->
     <div id="ticketModal" class="kp-modal" hidden>
         <div class="kp-ticket" role="dialog" aria-modal="true" aria-labelledby="ticketTitle">
             <h3 id="ticketTitle">예약이 완료되었습니다</h3>
+            <!-- ⚠️ kp-test (정식 오픈 시 삭제) -->
+            <p class="kp-test-note" style="margin:0 0 10px;">⚠️ 테스트 예약입니다. 이 QR코드로는 입장할 수 없습니다.</p>
             <div id="ticketQr" class="kp-qr"></div>
             <p class="kp-code">예약번호 <b id="ticketCode"></b></p>
             <table class="kp-tinfo"><tbody id="ticketInfo"></tbody></table>
@@ -193,7 +211,7 @@
 
     <div id="footer-placeholder"></div>
 
-    <script src="js/main.js?v=20260813"></script>
+    <!-- main.js는 넣지 않음 (메뉴는 아래 loadIncludes에서 처리) -->
     <script src="js/reserve.js?v=20261202"></script>
     <script>
         async function loadIncludes() {
@@ -229,6 +247,16 @@
                 }
             }).open();
         }
+
+        // ⚠️ kp-test: 신청 전에 한 번 더 확인 (정식 오픈 시 이 블록 삭제)
+        document.addEventListener('submit', function (e) {
+            if (e.target && e.target.id === 'reserveForm' &&
+                !confirm('현재 테스트 중입니다.\n이 예약은 실제 예약으로 인정되지 않고 입장에 사용할 수 없습니다.\n\n테스트 목적이 아니라면 [취소]를 눌러주세요.')) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }
+        }, true);
+        // /kp-test
     </script>
 
     <!-- ⭐️ Blogger 팝업만 처리 (손대지 않음) -->
