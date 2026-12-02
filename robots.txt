@@ -4,6 +4,6 @@ Allow: /
 Disallow: /api/
 Disallow: /check
 
-DaumWebMasterTool:1b062e6b1a4357b640e046b8c9fd9fc9fa4178c64c9223af0bf5655871fb6c6b:oW+yrwCS+9DULdsqgYwCxw==
+#DaumWebMasterTool:1b062e6b1a4357b640e046b8c9fd9fc9fa4178c64c9223af0bf5655871fb6c6b:oW+yrwCS+9DULdsqgYwCxw==
 
 Sitemap: https://kny-kidsplay.com/sitemap.xml
