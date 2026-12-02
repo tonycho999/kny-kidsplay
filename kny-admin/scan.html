@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>입장 QR 확인</title>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -35,28 +36,12 @@
   .btns button{flex:1;}
   .line{background:#fff !important;color:#0082c8 !important;border:2px solid #0082c8 !important;}
   .undo{display:block;margin:0 auto 14px;background:none;border:0;color:#dc3545;text-decoration:underline;font-size:.9rem;}
-  #setup .card{padding:16px;}
-  #setup label{display:block;font-size:.9rem;margin:10px 0 4px;}
-  #setup input{width:100%;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:1rem;}
   [hidden]{display:none !important;}
 </style>
 </head>
 <body>
-  <div class="top"><b>🎫 입장 QR 확인</b><button type="button" id="btnSetting">설정</button></div>
+  <div class="top"><b>🎫 입장 QR 확인</b><button type="button" id="btnDevice">기기명</button></div>
   <div id="sumBox">오늘 입장: -</div>
-
-  <!-- 처음 한 번: 관리자 키 입력 -->
-  <section id="setup" hidden>
-    <div class="card">
-      <b>기기 설정</b>
-      <p class="msg" id="setupMsg" style="text-align:left;"></p>
-      <label>관리자 키</label>
-      <input type="password" id="inKey" autocomplete="off">
-      <label>기기 이름 (예: 입구1)</label>
-      <input type="text" id="inDevice" maxlength="20">
-      <button type="button" class="main" id="btnSave" style="width:100%;margin-top:14px;">저장</button>
-    </div>
-  </section>
 
   <!-- 스캔 -->
   <section id="scanView">
@@ -95,7 +80,6 @@
   const dot = (d) => String(d || '').replace(/-/g, '.');
   const WEEK = '일월화수목금토';
   const wd = (d) => WEEK[new Date(d + 'T00:00:00Z').getUTCDay()];
-  const key = () => localStorage.getItem('kp_scan_key') || '';
   const dev = () => localStorage.getItem('kp_scan_device') || '';
 
   let scanner = null, started = false, busy = false, cur = null, timer = null;
@@ -103,35 +87,25 @@
   async function call(path, body) {
     const r = await fetch(`${API}/${path}`, {
       method: body ? 'POST' : 'GET', cache: 'no-store',
-      headers: { 'content-type': 'application/json', 'x-admin-key': key(), 'x-device': encodeURIComponent(dev()) },
+      headers: { 'content-type': 'application/json', 'x-device': encodeURIComponent(dev()) },
       body: body ? JSON.stringify(body) : undefined,
     });
     const ct = r.headers.get('content-type') || '';
     if (!ct.includes('json')) throw new Error('서버(API)에 연결하지 못했습니다.');
-    const d = await r.json();
-    if (r.status === 401) { showSetup(d.error); throw new Error(d.error); }
-    return { ok: r.ok, d };
+    return { ok: r.ok, d: await r.json() };
   }
 
-  // ---------- 설정 ----------
-  function showSetup(msg) {
-    $('setupMsg').textContent = msg || '이 기기에서 처음 사용할 때 한 번만 입력하면 됩니다.';
-    $('inKey').value = key(); $('inDevice').value = dev();
-    $('setup').hidden = false; $('scanView').hidden = true; $('resultView').hidden = true;
-  }
-  $('btnSetting').onclick = () => showSetup();
-  $('btnSave').onclick = () => {
-    const k = $('inKey').value.trim();
-    if (!k) { alert('관리자 키를 입력해 주세요.'); return; }
-    localStorage.setItem('kp_scan_key', k);
-    localStorage.setItem('kp_scan_device', $('inDevice').value.trim());
-    $('setup').hidden = true; $('scanView').hidden = false;
-    startScanner(); loadSummary();
+  // ---------- 기기 이름 (선택) ----------
+  function showDevice() { $('btnDevice').textContent = dev() ? `기기: ${dev()}` : '기기명'; }
+  $('btnDevice').onclick = () => {
+    const v = prompt('이 기기 이름을 입력하세요 (예: 입구1). 입장 기록에 남습니다.', dev());
+    if (v === null) return;
+    localStorage.setItem('kp_scan_device', v.trim().slice(0, 20));
+    showDevice();
   };
 
   // ---------- 카메라 ----------
   function startScanner() {
-    if (started) { resume(); return; }
     if (!window.Html5Qrcode) { $('camMsg').textContent = '스캐너를 불러오지 못했습니다. 예약번호 직접 입력은 가능합니다.'; return; }
     scanner = new Html5Qrcode('reader');
     scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 240, height: 240 } }, onScan, () => {})
@@ -257,7 +231,9 @@
 
   const vibrate = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
 
-  if (!key()) showSetup(); else { startScanner(); loadSummary(); }
+  showDevice();
+  startScanner();
+  loadSummary();
 })();
 </script>
 </body>
