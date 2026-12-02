@@ -1,7 +1,6 @@
 # kny-kidsplay.com
 User-agent: *
 Allow: /
-Disallow: /kny-admin/
 Disallow: /api/
 Disallow: /check
 
