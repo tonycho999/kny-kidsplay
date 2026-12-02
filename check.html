@@ -3,211 +3,197 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>예약 조회 및 취소 - 어린이 물놀이장</title>
-    <link rel="stylesheet" href="css/style.css">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta name="robots" content="noindex, nofollow">
+    <title>예약 조회 및 취소</title>
+    <link rel="stylesheet" href="css/style.css?v=20261202">
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
     <style>
-        body {
-            background-image: url('public/images/서서울호수공원2.png');
-            background-size: cover;
-            background-position: center;
-            background-attachment: fixed;
-            background-repeat: no-repeat;
-            position: relative;
-            min-height: 100vh;
-        }
-        body::before {
-            content: "";
-            position: absolute;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background-color: rgba(255, 255, 255, 0.65); 
-            z-index: -1; 
-        }
-
-        .check-container { max-width: 600px; margin: 0 auto; padding-bottom: 3rem; }
-        .check-form { background: #fff; padding: 2rem; border-radius: 8px; border: 1px solid #ddd; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 2rem; }
-        .check-form input { width: 100%; padding: 10px; margin-top: 5px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 4px; }
-        
-        /* 다중 결과를 담을 컨테이너 */
-        #resultContainer { display: none; }
-        
-        /* 개별 결과 카드 디자인 */
-        .result-card { background: #f8f9fa; border: 1px solid #cce5ff; border-radius: 8px; padding: 1.5rem; text-align: left; margin-bottom: 1.5rem; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
-        .result-card h4 { color: #0056b3; margin-top: 0; margin-bottom: 10px; border-bottom: 1px dashed #ccc; padding-bottom: 8px; font-size: 1.1rem; }
-        .result-item { margin-bottom: 8px; font-size: 1.05rem; }
-        .result-item strong { display: inline-block; width: 90px; color: #555; }
-        
-        .status-badge { display: inline-block; padding: 5px 10px; border-radius: 4px; color: white; font-weight: bold; font-size: 0.85rem; }
-        .status-badge.wait { background: #ffc107; }
-        .status-badge.confirm { background: #28a745; }
-        .status-badge.cancel { background: #6c757d; }
-        
-        .cancel-btn { background: #dc3545; color: white; border: none; padding: 8px 15px; border-radius: 4px; font-size: 0.95rem; font-weight: bold; cursor: pointer; width: 100%; margin-top: 15px; }
-        .cancel-btn:hover { background: #c82333; }
-        .cancel-btn:disabled { background: #ccc; cursor: not-allowed; }
+        .check-container{max-width:600px;margin:0 auto;padding:2rem 16px 3rem;}
+        .check-form{background:#fff;padding:1.5rem;border-radius:8px;border:1px solid #ddd;box-shadow:0 2px 4px rgba(0,0,0,.05);margin-bottom:2rem;}
+        .check-form label{display:block;font-weight:bold;margin-top:6px;}
+        .check-form input{width:100%;padding:10px;margin:5px 0 12px;border:1px solid #ccc;border-radius:4px;font-size:1rem;}
+        .check-help{font-size:.85rem;color:#777;margin:0 0 10px;}
+        .result-card{background:#f8f9fa;border:1px solid #cce5ff;border-radius:8px;padding:1.2rem;margin-bottom:1.2rem;box-shadow:0 2px 5px rgba(0,0,0,.05);}
+        .result-card h4{color:#0056b3;margin:0 0 10px;border-bottom:1px dashed #ccc;padding-bottom:8px;font-size:1.05rem;}
+        .result-card.is-cancel{opacity:.7;}
+        .r-row{display:flex;margin-bottom:6px;font-size:1rem;}
+        .r-row b{flex:0 0 80px;color:#555;font-weight:normal;}
+        .status-badge{display:inline-block;padding:3px 10px;border-radius:4px;color:#fff;font-weight:bold;font-size:.85rem;}
+        .status-badge.confirm{background:#28a745;} .status-badge.wait{background:#ffc107;color:#222;} .status-badge.cancel{background:#6c757d;}
+        .qr{text-align:center;margin:6px 0 14px;}
+        .qr img{width:180px;height:180px;image-rendering:pixelated;background:#fff;padding:6px;border-radius:6px;}
+        .qr-save{display:inline-block;margin-top:6px;font-size:.9rem;color:#0082c8;font-weight:bold;}
+        .cancel-btn{background:#dc3545;color:#fff;border:0;padding:10px;border-radius:4px;font-size:.95rem;font-weight:bold;cursor:pointer;width:100%;margin-top:12px;}
+        .cancel-btn:disabled{background:#ccc;cursor:not-allowed;}
+        .r-note{font-size:.85rem;color:#888;margin-top:10px;}
+        .empty{text-align:center;color:#666;background:#fff;border-radius:8px;padding:1.5rem;line-height:1.6;}
+        /* ⚠️ kp-test (정식 오픈 시 삭제) */
+        .kp-test-banner{background:#fff3cd;border:2px solid #dc3545;border-radius:10px;padding:12px 16px;color:#842029;margin-bottom:20px;font-size:.92rem;line-height:1.6;}
     </style>
 </head>
 <body>
     <div id="header-placeholder"></div>
 
     <main class="container check-container">
-        <br><br>
-        <h2 style="text-align: center; margin-bottom: 2rem; position:relative; z-index:1;">예약 조회 및 취소</h2>
-        <br>
-        
-        <form id="checkForm" class="check-form">
-            <label for="searchDate"><strong>예약 날짜</strong></label>
-            <input type="date" id="searchDate" required>
-            
-            <label for="searchPhone"><strong>연락처</strong> (하이픈 '-' 없이 숫자만 입력)</label>
-            <input type="tel" id="searchPhone" placeholder="예: 01012345678" maxlength="11" oninput="this.value = this.value.replace(/[^0-9]/g, '');" required>
-            
-            <button type="submit" class="submit-btn" style="width:100%; padding:12px; margin-top:10px;">조회하기</button>
+        <h2 style="text-align:center; margin-bottom:1.5rem;">예약 조회 및 취소</h2>
+
+        <!-- ⚠️ kp-test (정식 오픈 시 이 블록 삭제) -->
+        <div class="kp-test-banner" role="alert">
+            <b>⚠️ 현재 예약 시스템 테스트 중입니다.</b><br>
+            지금 조회되는 예약은 실제 예약이 아니며, 정식 오픈 전에 모두 삭제됩니다.
+        </div>
+        <!-- /kp-test -->
+
+        <form id="checkForm" class="check-form" novalidate>
+            <label for="searchName">예약자 이름 <span style="font-weight:normal;color:#777;">(강습은 보호자 이름)</span></label>
+            <input type="text" id="searchName" maxlength="30" autocomplete="name" required>
+
+            <label for="searchPhone">연락처</label>
+            <input type="tel" id="searchPhone" placeholder="숫자만 입력 (예: 01012345678)" maxlength="11" inputmode="numeric" autocomplete="tel" required>
+
+            <p class="check-help">예약할 때 입력한 이름과 연락처로 이용 예정인 예약을 조회합니다.</p>
+            <button type="submit" class="submit-btn" id="checkBtn" style="width:100%; padding:12px;">조회하기</button>
         </form>
 
-        <!-- ⭐️ 조회 결과가 여러 개 생성될 컨테이너 -->
-        <div id="resultContainer">
-            <h3 style="text-align: center; margin-bottom: 1rem; color: #333; position:relative; z-index:1;">조회 결과</h3>
+        <div id="resultContainer" hidden>
+            <h3 style="text-align:center; margin-bottom:1rem;">조회 결과</h3>
             <div id="resultList"></div>
         </div>
-
     </main>
+
     <div id="footer-placeholder"></div>
 
-    <script src="js/main.js"></script>
     <script>
         async function loadIncludes() {
+            function runScripts(box) {
+                box.querySelectorAll('script').forEach(old => {
+                    const s = document.createElement('script');
+                    s.textContent = old.textContent;
+                    old.replaceWith(s);
+                });
+            }
             try {
-                const headerRes = await fetch('header.html');
-                document.getElementById('header-placeholder').innerHTML = await headerRes.text();
-                const footerRes = await fetch('footer.html');
-                document.getElementById('footer-placeholder').innerHTML = await footerRes.text();
-                
+                const headerBox = document.getElementById('header-placeholder');
+                headerBox.innerHTML = await (await fetch('header.html?v=' + Date.now())).text();
+                runScripts(headerBox);
+                const footerBox = document.getElementById('footer-placeholder');
+                footerBox.innerHTML = await (await fetch('footer.html?v=' + Date.now())).text();
+                runScripts(footerBox);
                 const menuToggle = document.getElementById('menuToggle');
                 const navMenu = document.getElementById('navMenu');
                 if (menuToggle && navMenu) {
-                    menuToggle.addEventListener('click', () => { navMenu.classList.toggle('active'); });
+                    menuToggle.addEventListener('click', () => navMenu.classList.toggle('active'));
                 }
-            } catch (error) { console.error("헤더/푸터 로드 실패", error); }
+            } catch (e) { console.error('헤더/푸터 로드 실패', e); }
         }
         loadIncludes();
     </script>
+
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const API_BASE = 'https://kny-kidsplay.tonycho999.workers.dev';
-            
-            const checkForm = document.getElementById('checkForm');
-            const resultContainer = document.getElementById('resultContainer');
-            const resultList = document.getElementById('resultList');
-            
-            // 1. 조회하기
-            checkForm.addEventListener('submit', async (e) => {
-                e.preventDefault();
-                
-                const searchDate = document.getElementById('searchDate').value;
-                const rawPhone = document.getElementById('searchPhone').value.trim();
-                
-                // 연락처 하이픈 자동 포맷팅
-                let formattedPhone = rawPhone;
-                if (rawPhone.length === 11) {
-                    formattedPhone = rawPhone.replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3');
-                } else if (rawPhone.length === 10) {
-                    formattedPhone = rawPhone.replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3');
-                }
-                
-                const submitBtn = checkForm.querySelector('.submit-btn');
-                submitBtn.textContent = '조회 중...';
-                submitBtn.disabled = true;
+    (function () {
+        'use strict';
+        const API = '/api/reserve';
+        const QR_PREFIX = 'KNY1:';
+        const $ = (id) => document.getElementById(id);
+        const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const dot = (d) => String(d || '').replace(/-/g, '.');
+        const WEEK = '일월화수목금토';
+        const wd = (d) => WEEK[new Date(d + 'T00:00:00Z').getUTCDay()];
+        const STATUS = { confirmed: ['예약확정', 'confirm'], pending: ['결제대기', 'wait'], cancelled: ['예약취소', 'cancel'] };
+        let last = null;
 
-                try {
-                    const response = await fetch(`${API_BASE}/api/check-reservation`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ date: searchDate, phone: formattedPhone })
-                    });
-                    
-                    const result = await response.json();
-                    
-                    if (response.ok && result.success) {
-                        const dataArray = result.data; // 이제 배열 형태로 응답이 옴
-                        
-                        resultList.innerHTML = ''; // 기존 목록 초기화
-                        
-                        // ⭐️ 다중 결과 렌더링 루프
-                        dataArray.forEach((data, index) => {
-                            let statusClass = 'wait';
-                            if (data.status === '예약완료') statusClass = 'confirm';
-                            if (data.status === '예약취소') statusClass = 'cancel';
+        $('searchPhone').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
 
-                            const isCanceled = data.status === '예약취소';
-                            
-                            // 카드 생성
-                            const card = document.createElement('div');
-                            card.className = 'result-card';
-                            card.innerHTML = `
-                                <h4>내역 ${dataArray.length - index} (예약번호: ${data.reservation_code})</h4>
-                                <div class="result-item"><strong>장소:</strong> ${data.location}</div>
-                                <div class="result-item"><strong>예약일시:</strong> ${data.date} / ${data.time_slot}</div>
-                                <div class="result-item"><strong>예약자명:</strong> ${data.name}</div>
-                                <div class="result-item"><strong>예약인원:</strong> ${data.people}명</div>
-                                <div class="result-item" style="margin-top: 15px;">
-                                    <strong>현재상태:</strong> <span class="status-badge ${statusClass}">${data.status}</span>
-                                </div>
-                                <button class="cancel-btn" data-code="${data.reservation_code}" data-phone="${data.phone}" ${isCanceled ? 'style="display:none;"' : ''}>
-                                    이 예약 취소하기
-                                </button>
-                            `;
-                            resultList.appendChild(card);
-                        });
-
-                        // 취소 버튼 이벤트 달아주기
-                        document.querySelectorAll('.cancel-btn').forEach(btn => {
-                            btn.addEventListener('click', async function() {
-                                const rCode = this.getAttribute('data-code');
-                                const rPhone = this.getAttribute('data-phone');
-                                
-                                if (!confirm('정말로 이 예약을 취소하시겠습니까?\n취소 후에는 복구할 수 없습니다.')) return;
-                                
-                                this.textContent = '취소 처리 중...';
-                                this.disabled = true;
-
-                                try {
-                                    const cancelRes = await fetch(`${API_BASE}/api/cancel-reservation`, {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({ reservation_code: rCode, phone: rPhone })
-                                    });
-                                    
-                                    const cancelResult = await cancelRes.json();
-                                    
-                                    if (cancelRes.ok && cancelResult.success) {
-                                        alert('예약이 정상적으로 취소되었습니다.');
-                                        checkForm.dispatchEvent(new Event('submit')); // 취소 성공 시 자동 재조회
-                                    } else {
-                                        alert(cancelResult.message || '취소 실패');
-                                        this.textContent = '이 예약 취소하기';
-                                        this.disabled = false;
-                                    }
-                                } catch (error) {
-                                    alert('서버 오류가 발생했습니다.');
-                                    this.textContent = '이 예약 취소하기';
-                                    this.disabled = false;
-                                }
-                            });
-                        });
-                        
-                        resultContainer.style.display = 'block';
-                    } else {
-                        alert(result.message || '조회 실패');
-                        resultContainer.style.display = 'none';
-                    }
-                } catch (error) {
-                    alert('서버 오류가 발생했습니다.');
-                } finally {
-                    submitBtn.textContent = '조회하기';
-                    submitBtn.disabled = false;
-                }
+        async function api(path, body) {
+            const r = await fetch(`${API}/${path}`, {
+                method: 'POST', cache: 'no-store',
+                headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
             });
+            const ct = r.headers.get('content-type') || '';
+            if (!ct.includes('application/json')) throw new Error('예약 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+            const d = await r.json();
+            if (!r.ok) throw new Error(d.error || '서버 오류가 발생했습니다.');
+            return d;
+        }
+
+        function qrHtml(token, code) {
+            if (!token || typeof window.qrcode !== 'function') return '';
+            const q = window.qrcode(0, 'M');
+            q.addData(QR_PREFIX + token);
+            q.make();
+            const url = q.createDataURL(6, 4);
+            return `<div class="qr"><img src="${url}" alt="입장 QR코드"><br>
+                    <a class="qr-save" href="${url}" download="입장QR_${esc(code)}.gif">QR 저장</a></div>`;
+        }
+
+        function card(x) {
+            const course = !!x.student_name;
+            const [stText, stCls] = STATUS[x.status] || [x.status, 'wait'];
+            const dateText = x.date === x.date_end
+                ? `${dot(x.date)}(${wd(x.date)})`
+                : `${dot(x.date)}(${wd(x.date)}) ~ ${dot(x.date_end).slice(5)}(${wd(x.date_end)})`;
+            const rows = [
+                ['구분', x.location],
+                [course ? '기간' : '이용일', dateText],
+                [course ? '교실' : '회차', `${x.time_slot} ${x.start_time} ~ ${x.end_time}`],
+                course ? ['수강생', x.student_name] : ['인원', `${x.people}명`],
+                [course ? '보호자' : '예약자', x.name],
+            ];
+            let foot = '';
+            if (x.can_cancel) foot = `<button type="button" class="cancel-btn" data-code="${esc(x.code)}">이 예약 취소하기</button>`;
+            else if (x.status !== 'cancelled') foot = `<p class="r-note">${x.checked_in ? '입장 기록이 있어' : '취소 가능 시간이 지나'} 온라인으로 취소할 수 없습니다. 고객센터로 문의해 주세요.</p>`;
+
+            return `<div class="result-card ${x.status === 'cancelled' ? 'is-cancel' : ''}">
+                <h4>예약번호 ${esc(x.code)}</h4>
+                ${x.status === 'confirmed' ? qrHtml(x.qr_token, x.code) : ''}
+                ${rows.map(([k, v]) => `<div class="r-row"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}
+                <div class="r-row"><b>상태</b><span class="status-badge ${stCls}">${esc(stText)}</span></div>
+                ${foot}
+            </div>`;
+        }
+
+        async function search() {
+            const btn = $('checkBtn');
+            btn.disabled = true; btn.textContent = '조회 중...';
+            try {
+                const d = await api('lookup', last);
+                $('resultList').innerHTML = d.items.length
+                    ? d.items.map(card).join('')
+                    : '<p class="empty">이용 예정인 예약이 없습니다.<br>예약할 때 입력한 이름과 연락처가 맞는지 확인해 주세요.</p>';
+                $('resultContainer').hidden = false;
+            } catch (e) {
+                alert(e.message);
+            } finally {
+                btn.disabled = false; btn.textContent = '조회하기';
+            }
+        }
+
+        $('checkForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = $('searchName').value.trim();
+            const phone = $('searchPhone').value.replace(/\D/g, '');
+            if (!name) { alert('이름을 입력해 주세요.'); return; }
+            if (!/^01\d{8,9}$/.test(phone)) { alert('연락처를 숫자만 정확히 입력해 주세요.'); return; }
+            last = { name, phone };
+            search();
         });
+
+        $('resultList').addEventListener('click', async (e) => {
+            const b = e.target.closest('.cancel-btn');
+            if (!b || b.disabled || !last) return;
+            if (!confirm('이 예약을 취소하시겠습니까?\n취소 후에는 되돌릴 수 없고, QR코드도 사용할 수 없게 됩니다.')) return;
+            b.disabled = true; b.textContent = '취소 처리 중...';
+            try {
+                await api('cancel', Object.assign({ code: b.dataset.code }, last));
+                alert('예약이 취소되었습니다.');
+                search();
+            } catch (err) {
+                alert(err.message);
+                b.disabled = false; b.textContent = '이 예약 취소하기';
+            }
+        });
+    })();
     </script>
 </body>
 </html>
