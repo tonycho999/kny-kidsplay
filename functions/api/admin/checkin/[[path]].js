@@ -1,12 +1,12 @@
-// functions/api/admin/checkin/[[path]].js — 관리자 QR 입장 확인
+// functions/api/admin/checkin/[[path]].js — 관리자 QR 입장 확인 (관리자 키 없음)
 //   POST /api/admin/checkin/lookup   { qr } 또는 { code }
 //   POST /api/admin/checkin/enter    { qr|code, people_in, force }
 //   POST /api/admin/checkin/undo     { qr|code }   (실수로 입장 처리한 경우)
 //   GET  /api/admin/checkin/summary  오늘 입장 현황
-// 헤더: x-admin-key (환경변수 ADMIN_SCAN_KEY와 같아야 함), x-device (기기 이름)
+// 헤더(선택): x-device (기기 이름)
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), {
-  status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' },
 });
 const kst = (date, time) => new Date(`${date}T${time}:00+09:00`).getTime();
 const todayKST = () => new Intl.DateTimeFormat('en-CA', {
@@ -14,15 +14,6 @@ const todayKST = () => new Intl.DateTimeFormat('en-CA', {
 const hmKST = (iso) => new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
 const dot = (d) => String(d || '').replace(/-/g, '.');
-
-function authed(request, env) {
-  const key = env.ADMIN_SCAN_KEY || '';
-  const got = request.headers.get('x-admin-key') || '';
-  if (!key || got.length !== key.length) return false;
-  let diff = 0;
-  for (let i = 0; i < key.length; i++) diff |= key.charCodeAt(i) ^ got.charCodeAt(i);
-  return diff === 0;
-}
 
 // QR 내용(KNY1:토큰) 또는 예약번호(KY + 6자리 + 6자)
 function parseInput(b) {
@@ -156,8 +147,6 @@ async function handleUndo(db, b) {
 export async function onRequest({ request, env, params }) {
   const db = env.DB;
   if (!db) return json({ error: 'DB 연결(DB 바인딩)이 설정되지 않았습니다.' }, 500);
-  if (!env.ADMIN_SCAN_KEY) return json({ error: '서버에 관리자 키(ADMIN_SCAN_KEY)가 설정되지 않았습니다.' }, 500);
-  if (!authed(request, env)) return json({ error: '관리자 키가 올바르지 않습니다.' }, 401);
 
   let who = '';
   try { who = decodeURIComponent(request.headers.get('x-device') || '').slice(0, 30); } catch {}
