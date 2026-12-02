@@ -4,7 +4,6 @@ Allow: /
 Disallow: /api/
 Disallow: /check
 
-# 다음 웹마스터도구에서 받은 PIN 줄을 아래에 그대로 붙여넣으세요 (앞의 # 지우기)
-#DaumWebMasterTool:여기에_발급받은_PIN코드
+#DaumWebMasterTool:1b062e6b1a4357b640e046b8c9fd9fc9fa4178c64c9223af0bf5655871fb6c6b:oW+yrwCS+9DULdsqgYwCxw==
 
 Sitemap: https://kny-kidsplay.com/sitemap.xml
