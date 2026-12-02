@@ -1,9 +1,10 @@
 // functions/api/reserve/[[path]].js
 // 예약 구분·회차·운영일은 모두 D1에서 읽음 (코드에 장소/시즌 문구 없음)
 //   GET  /api/reserve/config
-//   GET  /api/reserve/slots?program=rink&date=YYYY-MM-DD   (강습은 date 없이)
+//   GET  /api/reserve/slots?program=rink&date=YYYY-MM-DD
 //   POST /api/reserve/submit
 //   POST /api/reserve/lookup   { name, phone }
+//   POST /api/reserve/cancel   { code, name, phone }
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), {
   status: s,
@@ -20,11 +21,11 @@ const todayKST = () => new Intl.DateTimeFormat('en-CA', {
 const clip = (v, n = 100) => String(v ?? '').trim().slice(0, n);
 
 // ---------- 랜덤 값 (Math.random 사용 금지) ----------
-function randToken() {                       // 24바이트 → base64url 32자
+function randToken() {
   const b = crypto.getRandomValues(new Uint8Array(24));
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-function makeCode() {                        // KY + 예약일(KST) 6자리 + 랜덤 6자
+function makeCode() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const ymd = todayKST().replace(/-/g, '').slice(2);
   return 'KY' + ymd + Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => A[x % A.length]).join('');
@@ -60,7 +61,6 @@ async function dayInfo(db, rule, date) {
 }
 
 // 관리자 [팝업 및 우천 관리]에서 막은 회차
-// location: 이름/ID/slug 모두 허용, closed_slots: 쉼표 구분 또는 JSON 배열
 async function closedSlots(db, loc, date) {
   const set = new Set();
   try {
@@ -73,7 +73,7 @@ async function closedSlots(db, loc, date) {
       try { list = JSON.parse(row.closed_slots); } catch { list = String(row.closed_slots).split(','); }
       [].concat(list).forEach((v) => { const s = String(v).trim(); if (s) set.add(s); });
     }
-  } catch (e) { /* daily_settings 구조가 다르면 우천 차단 없이 진행 */ }
+  } catch (e) { /* daily_settings 구조 차이 대응 */ }
   return set;
 }
 const isClosed = (set, s) =>
@@ -201,7 +201,7 @@ async function handleSubmit(db, request) {
   if (Date.now() >= kst(date, slot.start_time) - (rule.book_cutoff_min || 0) * 60000)
     return json({ error: '예약이 마감된 회차입니다.' }, 409);
 
-  // 정원 검사를 INSERT 한 문장 안에서 처리 (동시 예약에도 초과되지 않음)
+  // 정원 검사를 INSERT 한 문장 안에서 처리
   for (let i = 0; i < 3; i++) {
     const code = makeCode();
     const token = randToken();
@@ -234,7 +234,7 @@ async function handleSubmit(db, request) {
       });
     } catch (e) {
       const m = String(e && e.message || e);
-      if (m.includes('reservation_code') || m.includes('qr_token')) continue;   // 랜덤값 겹침 → 다시 생성
+      if (m.includes('reservation_code') || m.includes('qr_token')) continue;
       if (m.includes('UNIQUE')) return json({ error: '같은 회차에 이미 예약이 있습니다.' }, 409);
       console.error('submit error', m);
       return json({ error: '저장 중 오류가 발생했습니다.' }, 500);
@@ -243,7 +243,7 @@ async function handleSubmit(db, request) {
   return json({ error: '잠시 후 다시 시도해 주세요.' }, 500);
 }
 
-// 예약확인: 이름 + 연락처 → 이용 예정 예약 (취소된 예약은 QR 없음)
+// 예약확인: 이름 + 연락처 → 이용 예정 예약
 async function handleLookup(db, request) {
   let b;
   try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
@@ -273,7 +273,7 @@ async function handleLookup(db, request) {
   });
 }
 
-// 고객 취소: 예약번호 + 이름 + 연락처가 모두 맞아야 함
+// 고객 취소: 예약번호 + 이름 + 연락처 검증
 async function handleCancel(db, request) {
   let b;
   try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
@@ -317,12 +317,10 @@ export async function onRequest({ request, env, params }) {
     if (request.method === 'GET'  && path === 'slots')  return await handleSlots(db, url);
     if (request.method === 'POST' && path === 'submit') return await handleSubmit(db, request);
     if (request.method === 'POST' && path === 'lookup') return await handleLookup(db, request);
+    if (request.method === 'POST' && path === 'cancel') return await handleCancel(db, request);
     return json({ error: 'Not found' }, 404);
   } catch (e) {
     console.error('reserve api error', e);
     return json({ error: '서버 오류가 발생했습니다.' }, 500);
   }
 }
-
-    if (request.method === 'POST' && path === 'lookup') return await handleLookup(db, request);
-    if (request.method === 'POST' && path === 'cancel') return await handleCancel(db, request);   // 🆕
