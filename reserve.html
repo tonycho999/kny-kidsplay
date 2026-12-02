@@ -11,6 +11,8 @@
     <link rel="canonical" href="https://kny-kidsplay.com/reserve">
     <link rel="stylesheet" href="css/style.css?v=20261201">
     <script src="//t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+    <!-- 🆕 QR코드 생성 -->
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
     <style>
         .kp-tabs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:16px;}
         .kp-tab{padding:10px 18px;border:2px solid #0082c8;border-radius:24px;background:#fff;color:#0082c8;font-weight:bold;cursor:pointer;}
@@ -26,6 +28,20 @@
         .calendar-table td.kp-off{color:#ccc;}
         .calendar-table td.kp-sel{background:#0082c8;color:#fff;border-radius:6px;}
         fieldset.kp-fs{border:0;margin:0;padding:0;min-width:0;}
+        /* 🆕 예약증(QR) 팝업 */
+        .kp-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px;}
+        .kp-modal[hidden]{display:none !important;}
+        .kp-ticket{background:#fff;border-radius:14px;max-width:360px;width:100%;padding:22px 20px;text-align:center;max-height:92vh;overflow:auto;}
+        .kp-ticket h3{margin:0 0 12px;color:#005c97;}
+        .kp-qr img{width:220px;height:220px;image-rendering:pixelated;}
+        .kp-code{margin:8px 0 12px;font-size:1.05rem;}
+        .kp-tinfo{width:100%;border-collapse:collapse;font-size:.92rem;text-align:left;}
+        .kp-tinfo th{width:34%;color:#666;font-weight:normal;padding:6px 4px;border-top:1px solid #eee;}
+        .kp-tinfo td{padding:6px 4px;border-top:1px solid #eee;font-weight:bold;}
+        .kp-warn{font-size:.82rem;color:#dc3545;margin:12px 0;line-height:1.5;}
+        .kp-tbtns{display:flex;gap:8px;}
+        .kp-btn{flex:1;padding:11px;border-radius:8px;border:0;background:#0082c8;color:#fff;font-weight:bold;text-decoration:none;cursor:pointer;font-size:.95rem;}
+        .kp-btn-line{background:#fff;color:#0082c8;border:2px solid #0082c8;}
     </style>
 </head>
 <!-- ⭐️ 예약 화면은 D1 기반, Blogger에서는 '노출위치 : 예약하기' 팝업만 불러옵니다 -->
@@ -35,7 +51,7 @@
     <main class="container reserve-container">
         <h2 style="text-align:center; margin-bottom:2rem;">예약하기</h2>
 
-        <!-- ⭐️ 예약 구분 탭 (D1 programs에서 생성) -->
+        <!-- ⭐️ 예약 구분 탭 (D1 locations에서 생성) -->
         <div id="program-tabs" class="kp-tabs"></div>
         <div id="program-notice" class="kp-notice"></div>
 
@@ -101,8 +117,8 @@
                         <label>연락처 *</label>
                         <div class="flex-row">
                             <select id="phone1" style="width:30%"><option>010</option></select> -
-                            <input type="text" id="phone2" style="width:30%" maxlength="4" inputmode="numeric" required> -
-                            <input type="text" id="phone3" style="width:30%" maxlength="4" inputmode="numeric" required>
+                            <input type="text" id="phone2" style="width:30%" maxlength="4" inputmode="numeric" pattern="\d{3,4}" required> -
+                            <input type="text" id="phone3" style="width:30%" maxlength="4" inputmode="numeric" pattern="\d{4}" required>
                         </div>
                     </div>
 
@@ -146,7 +162,7 @@
                     <div class="privacy-box">
                         <strong>개인정보 수집 및 이용 안내</strong>
                         <p>- 수집항목: <span id="privacyItems"></span></p>
-                        <p>- 이용목적: 예약 관리, 본인 확인, 운영 관련 안내</p>
+                        <p>- 이용목적: 예약 관리, 본인 확인, 입장 확인, 운영 관련 안내</p>
                         <p>- 보유기간: 해당 시설 운영기간 종료 후 1년 (관계 법령에 따라 보존이 필요한 경우 그 기간)</p>
                         <p>- 예약 정보는 Cloudflare, Inc.의 국외 서버에 저장됩니다. 자세한 내용은 <a href="/privacy" target="_blank">개인정보처리방침</a> 제7조를 확인하세요.</p>
                         <label class="privacy-agree">
@@ -160,10 +176,25 @@
         </div>
     </main>
 
+    <!-- 🆕 예약증(QR) 팝업 -->
+    <div id="ticketModal" class="kp-modal" hidden>
+        <div class="kp-ticket" role="dialog" aria-modal="true" aria-labelledby="ticketTitle">
+            <h3 id="ticketTitle">예약이 완료되었습니다</h3>
+            <div id="ticketQr" class="kp-qr"></div>
+            <p class="kp-code">예약번호 <b id="ticketCode"></b></p>
+            <table class="kp-tinfo"><tbody id="ticketInfo"></tbody></table>
+            <p class="kp-warn">입장할 때 이 QR코드를 보여주세요.<br>화면을 캡처하거나 [QR 저장]을 눌러 꼭 보관하세요.</p>
+            <div class="kp-tbtns">
+                <a id="ticketSave" class="kp-btn" href="#" download>QR 저장</a>
+                <button type="button" id="ticketClose" class="kp-btn kp-btn-line">닫기</button>
+            </div>
+        </div>
+    </div>
+
     <div id="footer-placeholder"></div>
 
     <script src="js/main.js?v=20260813"></script>
-    <script src="js/reserve.js?v=20261201"></script>
+    <script src="js/reserve.js?v=20261202"></script>
     <script>
         async function loadIncludes() {
             function runScripts(box) {
