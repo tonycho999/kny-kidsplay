@@ -243,7 +243,7 @@ async function handleSubmit(db, request) {
   return json({ error: '잠시 후 다시 시도해 주세요.' }, 500);
 }
 
-// 예약확인: 이름 + 연락처 → 이용 예정 예약과 QR (취소된 예약은 QR 없음)
+// 예약확인: 이름 + 연락처 → 이용 예정 예약 (취소된 예약은 QR 없음)
 async function handleLookup(db, request) {
   let b;
   try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
@@ -251,16 +251,28 @@ async function handleLookup(db, request) {
   const phone = clip(b.phone, 20).replace(/\D/g, '');
   if (!name || !/^01\d{8,9}$/.test(phone)) return json({ error: '이름과 연락처를 확인해 주세요.' }, 400);
 
+  const rule = await getRule(db);
+  const cut = (rule && Number(rule.cancel_cutoff_min)) || 0;
   const { results } = await db.prepare(
-    `SELECT reservation_code AS code,
-            CASE WHEN status='confirmed' THEN qr_token END AS qr_token,
-            location, time_slot, date, date_end, start_time, end_time,
-            people, name, student_name, status
-     FROM reservations
-     WHERE name=? AND phone=? AND date_end >= ?
-     ORDER BY date, start_time LIMIT 20`).bind(name, phone, todayKST()).all();
-  return json({ items: results });
+    `SELECT r.reservation_code AS code,
+            CASE WHEN r.status='confirmed' THEN r.qr_token END AS qr_token,
+            r.location, r.time_slot, r.date, r.date_end, r.start_time, r.end_time,
+            r.people, r.name, r.student_name, r.status,
+            (SELECT COUNT(*) FROM checkins c WHERE c.reservation_id = r.id) AS checkins
+     FROM reservations r
+     WHERE r.name=? AND r.phone=? AND r.date_end >= ?
+     ORDER BY r.date, r.start_time LIMIT 20`).bind(name, phone, todayKST()).all();
+
+  const now = Date.now();
+  return json({
+    items: results.map(({ checkins, ...x }) => ({
+      ...x,
+      checked_in: checkins > 0,
+      can_cancel: x.status !== 'cancelled' && !checkins && now < kst(x.date, x.start_time) - cut * 60000,
+    })),
+  });
 }
+
 
 // ---------- 라우터 ----------
 export async function onRequest({ request, env, params }) {
