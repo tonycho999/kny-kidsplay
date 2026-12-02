@@ -2,14 +2,16 @@
 (function () {
   'use strict';
   const API = '/api/reserve';
+  const QR_PREFIX = 'KNY1:';   // 🆕 QR 내용 = KNY1: + qr_token (개인정보 없음)
   const $ = (id) => document.getElementById(id);
   const pad = (n) => String(n).padStart(2, '0');
   const ymd = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const todayKST = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  const dot = (d) => d.replace(/-/g, '.');
+  const dot = (d) => String(d || '').replace(/-/g, '.');
   const WEEK = '일월화수목금토';
-  const S = { cfg: null, prog: null, date: null, slot: null, slots: [], y: 0, m: 0, days: {} };
+  const wd = (date) => WEEK[new Date(date + 'T00:00:00Z').getUTCDay()];
+  const S = { cfg: null, prog: null, date: null, slot: null, slots: [], y: 0, m: 0, days: {}, courseLocked: null, busy: false };
 
   async function api(url, opt) {
     const r = await fetch(url, Object.assign({ cache: 'no-store' }, opt));
@@ -102,8 +104,7 @@
   async function selectDate(date) {
     S.date = date; S.slot = null; $('date').value = date; $('slotId').value = '';
     renderCalendar();
-    const w = WEEK[new Date(date + 'T00:00:00Z').getUTCDay()];
-    $('selectedDateDisplay').textContent = `${dot(date)}(${w}) 회차 선택`;
+    $('selectedDateDisplay').textContent = `${dot(date)}(${wd(date)}) 회차 선택`;
     $('timeList').innerHTML = '<p class="kp-msg">불러오는 중...</p>';
     try {
       const d = await api(`${API}/slots?program=${encodeURIComponent(S.prog.id)}&date=${date}`);
@@ -116,7 +117,9 @@
   }
 
   function slotBtn(s, text, locked) {
-    const tag = s.state === 'past' ? '마감' : s.state === 'full' ? '정원 마감' : `잔여 ${s.remain}`;
+    // 🆕 우천 등으로 막은 회차는 '운영 중단'으로 표시
+    const tag = s.state === 'past' ? '마감' : s.state === 'full' ? '정원 마감'
+              : s.state === 'closed' ? '운영 중단' : `잔여 ${s.remain}`;
     const dis = locked || s.state !== 'open' ? 'disabled' : '';
     return `<button type="button" class="kp-slot" data-id="${s.id}" ${dis}>${esc(text)}<small>${tag}</small></button>`;
   }
@@ -145,6 +148,67 @@
       .map((s) => slotBtn(s, `${s.round_label} ${s.start_time} ~ ${s.end_time}`, !!S.courseLocked)).join('');
   }
 
+  // ---------- 🆕 예약증(QR) ----------
+  function showTicket(d, body) {
+    const t = d.ticket || {};
+    const slot = S.slots.find((s) => s.id === S.slot) || {};
+    const course = S.prog.kind === 'course';
+    const code = d.code || d.reservation_code || d.id || '';
+    const token = d.qr_token || t.qr_token || '';
+
+    // 서버 값 우선, 없으면 화면에서 선택한 값 사용
+    const info = {
+      location: t.location || S.prog.name,
+      date: t.date || (course ? slot.term_start : S.date),
+      date_end: t.date_end || (course ? slot.term_end : S.date),
+      time_slot: t.time_slot || slot.round_label || '',
+      start: t.start_time || slot.start_time || '',
+      end: t.end_time || slot.end_time || '',
+      people: t.people || body.people || 1,
+      name: t.name || body.name,
+      student: t.student_name || body.student_name || '',
+    };
+
+    // QR 그리기
+    const box = $('ticketQr'); const save = $('ticketSave');
+    box.innerHTML = '';
+    if (token && typeof window.qrcode === 'function') {
+      const qr = window.qrcode(0, 'M');
+      qr.addData(QR_PREFIX + token);
+      qr.make();
+      const url = qr.createDataURL(8, 4);
+      box.innerHTML = `<img src="${url}" alt="입장 QR코드">`;
+      save.href = url; save.download = `입장QR_${code}.gif`; save.style.display = '';
+    } else {
+      box.innerHTML = '<p class="kp-msg" style="color:#dc3545">QR코드를 표시하지 못했습니다.<br>입구에서 예약번호를 말씀해 주세요.</p>';
+      save.style.display = 'none';
+    }
+
+    // 예약 정보
+    const dateText = info.date === info.date_end
+      ? `${dot(info.date)}(${wd(info.date)})`
+      : `${dot(info.date)}(${wd(info.date)}) ~ ${dot(info.date_end).slice(5)}(${wd(info.date_end)})`;
+    const rows = [
+      ['구분', info.location],
+      [course ? '기간' : '이용일', dateText],
+      [course ? '교실' : '회차', `${info.time_slot} ${info.start} ~ ${info.end}`],
+      course ? ['수강생', info.student] : ['인원', `${info.people}명`],
+      [course ? '보호자' : '예약자', info.name],
+    ];
+    $('ticketCode').textContent = code;
+    $('ticketInfo').innerHTML = rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+
+    $('ticketModal').hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeTicket() {
+    $('ticketModal').hidden = true;
+    document.body.style.overflow = '';
+    $('reserveForm').reset(); $('people').value = 1;
+    selectProgram(S.prog);   // 잔여석 새로고침
+  }
+
   // ---------- 이벤트 ----------
   function bind() {
     $('prevMonth').onclick = () => { if (--S.m < 0) { S.m = 11; S.y--; } renderCalendar(); };
@@ -160,6 +224,7 @@
     $('btnMinus').onclick = () => { $('people').value = Math.max(1, +$('people').value - 1); };
     $('btnPlus').onclick = () => { $('people').value = Math.min(S.prog.max_people || 1, +$('people').value + 1); };
     $('reserveForm').addEventListener('submit', submit);
+    $('ticketClose').onclick = closeTicket;   // 🆕 바깥을 눌러도 닫히지 않게 함 (QR 보관 전에 실수로 닫는 것 방지)
   }
 
   const birthOf = (y, m, d) => {
@@ -169,36 +234,35 @@
 
   async function submit(e) {
     e.preventDefault();
+    if (S.busy) return;   // 🆕 두 번 눌러서 중복 예약되는 것 방지
     if (!S.slot) { alert(S.prog.kind === 'course' ? '기수와 교실을 선택해주세요.' : '날짜와 회차를 선택해주세요.'); return; }
     const f = $('reserveForm');
     if (!f.checkValidity()) { f.reportValidity(); return; }
     const course = S.prog.kind === 'course';
     const body = {
       program_id: S.prog.id, slot_id: S.slot, date: S.date, agree: $('privacyAgree').checked,
-      name: $('name').value, phone: $('phone1').value + $('phone2').value + $('phone3').value,
+      name: $('name').value.trim(), phone: $('phone1').value + $('phone2').value + $('phone3').value,
     };
     if (course) {
-      Object.assign(body, { student_name: $('studentName').value, student_birth: birthOf('sBirthYear', 'sBirthMonth', 'sBirthDay'), student_note: $('studentNote').value });
+      Object.assign(body, { student_name: $('studentName').value.trim(), student_birth: birthOf('sBirthYear', 'sBirthMonth', 'sBirthDay'), student_note: $('studentNote').value.trim() });
       if (!body.student_birth) { alert('수강생 생년월일을 확인해주세요.'); return; }
     } else {
       Object.assign(body, {
         email: `${$('email1').value.trim()}@${$('email2').value.trim()}`,
         birth: birthOf('birthYear', 'birthMonth', 'birthDay'),
-        postcode: $('postcode').value, address1: $('address1').value, address2: $('address2').value,
+        postcode: $('postcode').value, address1: $('address1').value, address2: $('address2').value.trim(),
         people: +$('people').value,
       });
       if (!body.birth) { alert('생년월일을 확인해주세요.'); return; }
     }
-    const btn = $('submitBtn'); btn.disabled = true;
+    const btn = $('submitBtn'); S.busy = true; btn.disabled = true; btn.textContent = '처리 중...';
     try {
       const d = await api(`${API}/submit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-      alert(`예약 신청이 완료되었습니다. (예약번호 ${d.id})`);
-      f.reset(); $('people').value = 1;
-      selectProgram(S.prog);
+      showTicket(d, body);   // 🆕 alert 대신 QR 예약증 표시
     } catch (err) {
       alert(err.message);
       if (course) loadCourse(); else if (S.date) selectDate(S.date);
-    } finally { btn.disabled = false; }
+    } finally { S.busy = false; btn.disabled = false; btn.textContent = '예약 신청하기'; }
   }
 
   async function init() {
