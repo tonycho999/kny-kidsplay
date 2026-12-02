@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>입장 QR 확인</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,"Malgun Gothic",sans-serif;background:#f2f4f7;color:#222;}
+  .top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;background:#005c97;color:#fff;padding:10px 14px;}
+  .top b{flex:1;font-size:1.05rem;}
+  .top button{background:transparent;border:1px solid #fff;color:#fff;border-radius:6px;padding:4px 10px;}
+  #sumBox{background:#fff;padding:8px 14px;font-size:.88rem;border-bottom:1px solid #ddd;}
+  section{padding:12px 14px;}
+  #reader{width:100%;max-width:420px;margin:0 auto;border-radius:10px;overflow:hidden;background:#000;}
+  .msg{color:#666;font-size:.88rem;text-align:center;margin:8px 0;}
+  #manual{display:flex;gap:6px;max-width:420px;margin:12px auto 0;}
+  #manual input{flex:1;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:1rem;text-transform:uppercase;}
+  button.main{padding:12px;border:0;border-radius:8px;background:#0082c8;color:#fff;font-weight:bold;font-size:1rem;}
+  .card{max-width:420px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.08);}
+  .banner{padding:16px;font-size:1.25rem;font-weight:bold;color:#fff;}
+  .banner small{display:block;font-size:.92rem;font-weight:normal;margin-top:4px;line-height:1.4;}
+  .green{background:#198754;} .yellow{background:#e0a800;color:#222;} .red{background:#dc3545;} .done{background:#0d6efd;}
+  table{width:100%;border-collapse:collapse;font-size:.98rem;}
+  th{width:32%;text-align:left;color:#666;font-weight:normal;padding:9px 14px;border-top:1px solid #eee;vertical-align:top;}
+  td{padding:9px 14px;border-top:1px solid #eee;font-weight:bold;}
+  td.big{font-size:1.3rem;}
+  .people{display:flex;align-items:center;justify-content:center;gap:14px;padding:14px;border-top:1px solid #eee;}
+  .people button{width:48px;height:48px;border-radius:50%;border:2px solid #0082c8;background:#fff;color:#0082c8;font-size:1.5rem;}
+  .people input{width:60px;text-align:center;font-size:1.6rem;font-weight:bold;border:0;}
+  .btns{display:flex;gap:8px;padding:14px;}
+  .btns button{flex:1;}
+  .line{background:#fff !important;color:#0082c8 !important;border:2px solid #0082c8 !important;}
+  .undo{display:block;margin:0 auto 14px;background:none;border:0;color:#dc3545;text-decoration:underline;font-size:.9rem;}
+  #setup .card{padding:16px;}
+  #setup label{display:block;font-size:.9rem;margin:10px 0 4px;}
+  #setup input{width:100%;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:1rem;}
+  [hidden]{display:none !important;}
+</style>
+</head>
+<body>
+  <div class="top"><b>🎫 입장 QR 확인</b><button type="button" id="btnSetting">설정</button></div>
+  <div id="sumBox">오늘 입장: -</div>
+
+  <!-- 처음 한 번: 관리자 키 입력 -->
+  <section id="setup" hidden>
+    <div class="card">
+      <b>기기 설정</b>
+      <p class="msg" id="setupMsg" style="text-align:left;"></p>
+      <label>관리자 키</label>
+      <input type="password" id="inKey" autocomplete="off">
+      <label>기기 이름 (예: 입구1)</label>
+      <input type="text" id="inDevice" maxlength="20">
+      <button type="button" class="main" id="btnSave" style="width:100%;margin-top:14px;">저장</button>
+    </div>
+  </section>
+
+  <!-- 스캔 -->
+  <section id="scanView">
+    <div id="reader"></div>
+    <p class="msg" id="camMsg">카메라를 준비하는 중...</p>
+    <form id="manual">
+      <input type="text" id="manualCode" placeholder="예약번호 직접 입력 (KY...)" autocomplete="off">
+      <button type="submit" class="main">조회</button>
+    </form>
+  </section>
+
+  <!-- 결과 -->
+  <section id="resultView" hidden>
+    <div class="card">
+      <div id="banner" class="banner"></div>
+      <table><tbody id="info"></tbody></table>
+      <div class="people" id="peopleBox">
+        <button type="button" id="pMinus">-</button>
+        <div style="text-align:center;"><input type="number" id="pIn" readonly><div class="msg" id="pMax" style="margin:0;"></div></div>
+        <button type="button" id="pPlus">+</button>
+      </div>
+      <div class="btns">
+        <button type="button" class="main" id="btnEnter">입장 처리</button>
+        <button type="button" class="main line" id="btnNext">다음 스캔</button>
+      </div>
+      <button type="button" class="undo" id="btnUndo" hidden>입장 기록 취소 (실수 정정)</button>
+    </div>
+  </section>
+
+<script>
+(function () {
+  'use strict';
+  const API = '/api/admin/checkin';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dot = (d) => String(d || '').replace(/-/g, '.');
+  const WEEK = '일월화수목금토';
+  const wd = (d) => WEEK[new Date(d + 'T00:00:00Z').getUTCDay()];
+  const key = () => localStorage.getItem('kp_scan_key') || '';
+  const dev = () => localStorage.getItem('kp_scan_device') || '';
+
+  let scanner = null, started = false, busy = false, cur = null, timer = null;
+
+  async function call(path, body) {
+    const r = await fetch(`${API}/${path}`, {
+      method: body ? 'POST' : 'GET', cache: 'no-store',
+      headers: { 'content-type': 'application/json', 'x-admin-key': key(), 'x-device': encodeURIComponent(dev()) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const ct = r.headers.get('content-type') || '';
+    if (!ct.includes('json')) throw new Error('서버(API)에 연결하지 못했습니다.');
+    const d = await r.json();
+    if (r.status === 401) { showSetup(d.error); throw new Error(d.error); }
+    return { ok: r.ok, d };
+  }
+
+  // ---------- 설정 ----------
+  function showSetup(msg) {
+    $('setupMsg').textContent = msg || '이 기기에서 처음 사용할 때 한 번만 입력하면 됩니다.';
+    $('inKey').value = key(); $('inDevice').value = dev();
+    $('setup').hidden = false; $('scanView').hidden = true; $('resultView').hidden = true;
+  }
+  $('btnSetting').onclick = () => showSetup();
+  $('btnSave').onclick = () => {
+    const k = $('inKey').value.trim();
+    if (!k) { alert('관리자 키를 입력해 주세요.'); return; }
+    localStorage.setItem('kp_scan_key', k);
+    localStorage.setItem('kp_scan_device', $('inDevice').value.trim());
+    $('setup').hidden = true; $('scanView').hidden = false;
+    startScanner(); loadSummary();
+  };
+
+  // ---------- 카메라 ----------
+  function startScanner() {
+    if (started) { resume(); return; }
+    if (!window.Html5Qrcode) { $('camMsg').textContent = '스캐너를 불러오지 못했습니다. 예약번호 직접 입력은 가능합니다.'; return; }
+    scanner = new Html5Qrcode('reader');
+    scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 240, height: 240 } }, onScan, () => {})
+      .then(() => { started = true; $('camMsg').textContent = 'QR코드를 네모 안에 맞춰주세요.'; })
+      .catch(() => { $('camMsg').textContent = '카메라를 열 수 없습니다. 브라우저의 카메라 권한을 허용해 주세요. (예약번호 직접 입력은 가능)'; });
+  }
+  const pause = () => { try { if (started) scanner.pause(true); } catch (e) {} };
+  const resume = () => { try { if (started) scanner.resume(); } catch (e) {} };
+
+  function onScan(text) {
+    if (busy) return;
+    busy = true; pause();
+    lookup({ qr: text });
+  }
+  $('manual').onsubmit = (e) => {
+    e.preventDefault();
+    const v = $('manualCode').value.trim();
+    if (!v || busy) return;
+    busy = true; pause();
+    lookup({ code: v });
+  };
+
+  // ---------- 조회 / 표시 ----------
+  async function lookup(input) {
+    cur = { input };
+    try {
+      const { ok, d } = await call('lookup', input);
+      if (!ok) return showError(d.error);
+      cur.data = d; render(d.reservation, d.verdict);
+    } catch (e) { showError(e.message); }
+  }
+
+  function showError(msg) {
+    $('scanView').hidden = true; $('resultView').hidden = false;
+    $('banner').className = 'banner red';
+    $('banner').innerHTML = `🔴 입장 불가<small>${esc(msg)}</small>`;
+    $('info').innerHTML = ''; $('peopleBox').hidden = true; $('btnEnter').hidden = true; $('btnUndo').hidden = true;
+    vibrate([200, 100, 200]);
+  }
+
+  function render(r, v) {
+    $('scanView').hidden = true; $('resultView').hidden = false;
+    const title = { green: '🟢 입장 가능', yellow: '🟡 확인 필요', red: '🔴 입장 불가' }[v.level];
+    $('banner').className = 'banner ' + v.level;
+    $('banner').innerHTML = `${title}<small>${esc(v.reason)}</small>`;
+
+    const course = !!r.student_name;
+    const dateText = r.date === r.date_end ? `${dot(r.date)}(${wd(r.date)})`
+      : `${dot(r.date)}(${wd(r.date)}) ~ ${dot(r.date_end).slice(5)}(${wd(r.date_end)})`;
+    const status = r.status === 'confirmed' ? '예약확정'
+      : r.status === 'cancelled' ? `❌ 취소됨${r.cancel_reason ? ' (' + r.cancel_reason + ')' : ''}` : '결제대기';
+    const rows = [
+      ['구분', r.location],
+      [course ? '기간' : '이용일', dateText],
+      [course ? '교실' : '회차', `${r.time_slot} ${r.start_time} ~ ${r.end_time}`],
+      course ? ['수강생', r.student_name] : ['인원', `<span class="big">${r.people}명</span>`, true],
+      [course ? '보호자' : '예약자', `${r.name} (****${r.phone4})`],
+      ['상태', status],
+      ['오늘 입장', r.checkin ? `${r.checkin.at} / ${r.checkin.people_in}명${r.checkin.forced ? ' (확인 후 입장)' : ''}` : '없음'],
+    ];
+    if (r.student_note) rows.push(['⚠️ 특이사항', r.student_note]);
+    rows.push(['예약번호', r.reservation_code]);
+    $('info').innerHTML = rows.map(([k, val, raw]) =>
+      `<tr><th>${esc(k)}</th><td class="${raw ? 'big' : ''}">${raw ? val : esc(val)}</td></tr>`).join('');
+
+    const can = v.level !== 'red';
+    $('peopleBox').hidden = !can || r.people <= 1;
+    $('pIn').value = r.people; $('pIn').max = r.people; $('pMax').textContent = `예약 ${r.people}명`;
+    $('btnEnter').hidden = !can;
+    $('btnEnter').textContent = v.level === 'yellow' ? '그래도 입장' : '입장 처리';
+    $('btnUndo').hidden = !r.checkin;
+    vibrate(v.level === 'green' ? 120 : [200, 100, 200]);
+  }
+
+  $('pMinus').onclick = () => { $('pIn').value = Math.max(1, +$('pIn').value - 1); };
+  $('pPlus').onclick = () => { $('pIn').value = Math.min(+$('pIn').max, +$('pIn').value + 1); };
+
+  // ---------- 입장 처리 ----------
+  $('btnEnter').onclick = async () => {
+    if (!cur || !cur.data) return;
+    const btn = $('btnEnter'); btn.disabled = true;
+    try {
+      const { ok, d } = await call('enter', Object.assign({}, cur.input, {
+        people_in: +$('pIn').value, force: cur.data.verdict.level === 'yellow' }));
+      if (!ok) { alert(d.error); if (d.reservation) render(d.reservation, d.verdict); return; }
+      $('banner').className = 'banner done';
+      $('banner').innerHTML = `✅ 입장 완료 ${d.people_in}명<small>잠시 후 다음 스캔으로 넘어갑니다.</small>`;
+      $('btnEnter').hidden = true; $('peopleBox').hidden = true;
+      showSummary(d.summary);
+      timer = setTimeout(next, 2000);
+    } catch (e) { alert(e.message); }
+    finally { btn.disabled = false; }
+  };
+
+  $('btnUndo').onclick = async () => {
+    if (!cur || !confirm('오늘 입장 기록을 취소할까요?')) return;
+    try {
+      const { ok, d } = await call('undo', cur.input);
+      if (!ok) { alert(d.error); return; }
+      showSummary(d.summary);
+      lookup(cur.input);
+    } catch (e) { alert(e.message); }
+  };
+
+  function next() {
+    clearTimeout(timer);
+    cur = null; busy = false;
+    $('manualCode').value = '';
+    $('resultView').hidden = true; $('scanView').hidden = false;
+    resume();
+  }
+  $('btnNext').onclick = next;
+
+  // ---------- 오늘 현황 ----------
+  function showSummary(s) {
+    if (!s) return;
+    const detail = s.items.map((x) => `${x.location} ${x.ppl}명`).join(' · ');
+    $('sumBox').textContent = `오늘(${dot(s.date)}) 입장 ${s.total}명${detail ? ' — ' + detail : ''}`;
+  }
+  async function loadSummary() {
+    try { const { ok, d } = await call('summary'); if (ok) showSummary(d); } catch (e) {}
+  }
+
+  const vibrate = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+
+  if (!key()) showSetup(); else { startScanner(); loadSummary(); }
+})();
+</script>
+</body>
+</html>
