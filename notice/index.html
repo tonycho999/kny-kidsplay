@@ -3,91 +3,290 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>언어 선택 / Language Selection</title>
-    <!-- 언어 데이터 파일 불러오기 -->
-    <script src="lang.js"></script>
+    <title>서산시 겨울 테마파크 안내 / Seosan Winter Theme Park Info</title>
+    <!-- 구글 Noto Sans 다국어 폰트 불러오기 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;700&family=Noto+Sans:wght@400;700&display=swap" rel="stylesheet">
     <style>
+        :root {
+            --primary-color: #0056b3;
+            --accent-color: #e63946;
+            --bg-color: #f1f5f9;
+            --card-bg: #ffffff;
+            --text-color: #1e293b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
         body {
-            font-family: 'Noto Sans', sans-serif;
+            font-family: 'Noto Sans KR', 'Noto Sans', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            padding: 20px 15px;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 500px;
+            margin: 0 auto;
+        }
+
+        /* 헤더 영역 */
+        header {
             text-align: center;
-            padding: 50px 20px;
-            background-color: #f8f9fa;
+            margin-bottom: 25px;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            padding: 25px 15px;
+            border-radius: 16px;
+            color: white;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
         }
-        #promptText {
-            font-size: 1.2rem;
-            font-weight: bold;
-            color: #333;
-            margin-bottom: 15px;
+
+        header h1 {
+            font-size: 1.4rem;
+            margin-bottom: 10px;
+            word-break: keep-all;
         }
+
+        /* 언어 선택 드롭다운 */
+        .lang-select-wrapper {
+            margin-top: 15px;
+        }
+
         select {
+            width: 100%;
             padding: 12px;
             font-size: 1rem;
+            border: none;
             border-radius: 8px;
-            border: 1px solid #ced4da;
-            width: 90%;
-            max-width: 350px;
-            margin-bottom: 40px;
-            background-color: white;
-        }
-        #testMessage {
-            font-size: 1.5rem;
+            background-color: rgba(255, 255, 255, 0.95);
+            color: var(--text-color);
             font-weight: bold;
-            color: #0056b3;
-            padding: 30px 20px;
-            border: 2px dashed #0056b3;
+            outline: none;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        /* 대메뉴 스타일 */
+        .menu-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .menu-card {
+            background-color: var(--card-bg);
             border-radius: 12px;
-            background-color: #e9ecef;
-            display: inline-block;
-            word-break: keep-all;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+            overflow: hidden;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .menu-card:active {
+            transform: scale(0.98);
+        }
+
+        /* 메뉴 헤더 (클릭 버튼) */
+        .menu-header {
+            width: 100%;
+            padding: 18px;
+            background: none;
+            border: none;
+            text-align: left;
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: var(--text-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            outline: none;
+        }
+
+        .menu-header::after {
+            content: '▼';
+            font-size: 0.8rem;
+            color: #94a3b8;
+            transition: transform 0.3s;
+        }
+
+        .menu-card.active .menu-header::after {
+            transform: rotate(180deg);
+        }
+
+        /* 메뉴 상세내용 (숨김 처리) */
+        .menu-content {
+            display: none;
+            padding: 0 18px 20px 18px;
+            border-top: 1px solid #f1f5f9;
+            font-size: 0.95rem;
+            color: #475569;
+        }
+
+        .menu-card.active .menu-content {
+            display: block;
+        }
+
+        /* 표 및 텍스트 디테일 스타일링 */
+        .highlight {
+            color: var(--accent-color);
+            font-weight: bold;
+        }
+
+        .table-responsive {
+            overflow-x: auto;
+            margin: 10px 0;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            font-size: 0.85rem;
+        }
+
+        th, td {
+            border: 1px solid #e2e8f0;
+            padding: 8px;
+            text-align: center;
+        }
+
+        th {
+            background-color: #f8fafc;
+            color: var(--text-color);
+            font-weight: bold;
+        }
+
+        .info-box {
+            background-color: #f8fafc;
+            border-left: 4px solid var(--primary-color);
+            padding: 10px;
+            margin-top: 10px;
+            border-radius: 0 8px 8px 0;
+            font-size: 0.9rem;
+        }
+
+        ul, ol {
+            padding-left: 20px;
+            margin-top: 10px;
+        }
+
+        li {
+            margin-bottom: 6px;
         }
     </style>
 </head>
 <body>
 
-    <!-- 1. 원하는 언어를 선택하세요 (기기 언어에 맞춰 변경됨) -->
-    <div id="promptText">원하는 언어를 선택하세요</div>
+<div class="container">
+    <header>
+        <h1 id="mainTitle">서산시 겨울 테마파크</h1>
+        <div class="lang-select-wrapper">
+            <select id="langSelect" onchange="changeLanguage()"></select>
+        </div>
+    </header>
 
-    <!-- 언어 선택 드롭다운 목록 -->
-    <select id="langSelect" onchange="updateContent()"></select>
-    
-    <br>
+    <main class="menu-list">
+        <!-- 1. 이용 안내 -->
+        <div class="menu-card" id="card1">
+            <button class="menu-header" onclick="toggleCard('card1')" id="menuTitle1">이용 안내</button>
+            <div class="menu-content" id="menuContent1"></div>
+        </div>
 
-    <!-- 2. 선택한 언어로 나오는 테스트 문구 -->
-    <div id="testMessage">테스트중입니다.</div>
+        <!-- 2. 아이스링크 필수 준수사항 -->
+        <div class="menu-card" id="card2">
+            <button class="menu-header" onclick="toggleCard('card2')" id="menuTitle2">아이스링크 준수사항</button>
+            <div class="menu-content" id="menuContent2"></div>
+        </div>
 
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const selectElement = document.getElementById('langSelect');
+        <!-- 3. 아이스링크 운영시간표 -->
+        <div class="menu-card" id="card3">
+            <button class="menu-header" onclick="toggleCard('card3')" id="menuTitle3">운영시간표</button>
+            <div class="menu-content" id="menuContent3"></div>
+        </div>
 
-            // lang.js의 데이터를 바탕으로 드롭다운(select) 옵션 60개 자동 생성
-            for (const [code, data] of Object.entries(langData)) {
-                const option = document.createElement('option');
-                option.value = code;
-                option.textContent = data.langName; // 자국어 표기 언어명
-                selectElement.appendChild(option);
-            }
+        <!-- 4. 강습 안내 -->
+        <div class="menu-card" id="card4">
+            <button class="menu-header" onclick="toggleCard('card4')" id="menuTitle4">강습 안내</button>
+            <div class="menu-content" id="menuContent4"></div>
+        </div>
 
-            // 접속한 스마트폰의 기기 언어 감지 (예: 'ko-KR' -> 'ko')
-            let userLang = (navigator.language || navigator.userLanguage).split('-')[0];
-            
-            // 만약 기기 언어가 60개국 데이터에 없다면 기본값을 영어(en)로 설정
-            if (!langData[userLang]) {
-                userLang = 'en'; 
-            }
+        <!-- 5. 아이스 튜브슬라이드 안전수칙 -->
+        <div class="menu-card" id="card5">
+            <button class="menu-header" onclick="toggleCard('card5')" id="menuTitle5">튜브슬라이드 수칙</button>
+            <div class="menu-content" id="menuContent5"></div>
+        </div>
+    </main>
+</div>
 
-            // 드롭다운의 초기값을 감지된 기기 언어로 맞춤
-            selectElement.value = userLang;
-            
-            // 화면 텍스트 즉시 업데이트
-            updateContent();
-        });
+<!-- 다국어 데이터 파일 로드 -->
+<script src="lang.js"></script>
+<script>
+    // 페이지 초기화 및 디바이스 언어 감지
+    document.addEventListener('DOMContentLoaded', () => {
+        const selectElement = document.getElementById('langSelect');
 
-        // 사용자가 드롭다운에서 언어를 바꿀 때마다 실행되는 함수
-        function updateContent() {
-            const selectedLang = document.getElementById('langSelect').value;
-            document.getElementById('promptText').innerText = langData[selectedLang].selectPrompt;
-            document.getElementById('testMessage').innerText = langData[selectedLang].testMsg;
+        // 드롭다운 옵션 동적 생성
+        for (const [code, data] of Object.entries(langData)) {
+            const option = document.createElement('option');
+            option.value = code;
+            option.textContent = data.langName;
+            selectElement.appendChild(option);
         }
-    </script>
+
+        // 스마트폰 기기 기본 언어 감지
+        let userLang = (navigator.language || navigator.userLanguage).split('-')[0];
+        
+        // 5개 국어에 포함되지 않는 경우 기본값 영어(en)로 세팅
+        if (!langData[userLang]) {
+            userLang = 'en';
+        }
+
+        selectElement.value = userLang;
+        updateUI(userLang);
+    });
+
+    // 카드 열고 닫기(아코디언 토글)
+    function toggleCard(cardId) {
+        const card = document.getElementById(cardId);
+        const isActive = card.classList.contains('active');
+        
+        // 클릭한 카드 상태 토글
+        if (isActive) {
+            card.classList.remove('active');
+        } else {
+            card.classList.add('active');
+        }
+    }
+
+    // 언어 선택 변경 시 실행
+    function changeLanguage() {
+        const selectedLang = document.getElementById('langSelect').value;
+        updateUI(selectedLang);
+    }
+
+    // UI 및 콘텐츠 실시간 바인딩
+    function updateUI(lang) {
+        const data = langData[lang];
+        
+        // 헤더 및 메뉴 제목 변경
+        document.getElementById('mainTitle').innerText = data.mainTitle;
+        document.getElementById('menuTitle1').innerText = data.menus.menu1;
+        document.getElementById('menuTitle2').innerText = data.menus.menu2;
+        document.getElementById('menuTitle3').innerText = data.menus.menu3;
+        document.getElementById('menuTitle4').innerText = data.menus.menu4;
+        document.getElementById('menuTitle5').innerText = data.menus.menu5;
+
+        // 메뉴별 번역 본문 HTML 데이터 동적 삽입
+        document.getElementById('menuContent1').innerHTML = data.content1;
+        document.getElementById('menuContent2').innerHTML = data.content2;
+        document.getElementById('menuContent3').innerHTML = data.content3;
+        document.getElementById('menuContent4').innerHTML = data.content4;
+        document.getElementById('menuContent5').innerHTML = data.content5;
+    }
+</script>
 </body>
 </html>
