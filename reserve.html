@@ -1,265 +1,484 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-    <meta http-equiv="Pragma" content="no-cache">
-    <meta http-equiv="Expires" content="0">
-    <title>예약하기 | 서산겨울테마파크</title>
-    <meta name="description" content="서산겨울테마파크 온라인 예약 페이지입니다. 아이스링크, 아이스튜브슬라이드, 강습을 예약하세요.">
-    <link rel="canonical" href="https://kny-kidsplay.com/reserve">
-    <link rel="stylesheet" href="css/style.css?v=20261201">
-    <script src="//t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
-    <!-- QR코드 생성 -->
-    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-    <style>
-        .kp-tabs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:16px;}
-        .kp-tab{padding:10px 18px;border:2px solid #0082c8;border-radius:24px;background:#fff;color:#0082c8;font-weight:bold;cursor:pointer;}
-        .kp-tab.active{background:#0082c8;color:#fff;}
-        .kp-notice{max-width:900px;margin:0 auto 20px;background:#f5f9ff;border:1px solid #cfe8f7;border-radius:8px;padding:12px 16px;font-size:.9rem;line-height:1.7;display:none;}
-        .kp-slot{display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:6px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;}
-        .kp-slot small{float:right;color:#0082c8;}
-        .kp-slot.selected{border-color:#0082c8;background:#e0f2fe;}
-        .kp-slot:disabled{background:#f2f2f2;color:#aaa;cursor:not-allowed;}
-        .kp-slot:disabled small{color:#aaa;}
-        .kp-msg{color:#888;font-size:.9rem;padding:8px 0;}
-        .calendar-table td.kp-open{cursor:pointer;font-weight:bold;}
-        .calendar-table td.kp-off{color:#ccc;}
-        .calendar-table td.kp-sel{background:#0082c8;color:#fff;border-radius:6px;}
-        fieldset.kp-fs{border:0;margin:0;padding:0;min-width:0;}
-        /* 예약증(QR) 팝업 */
-        .kp-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px;}
-        .kp-modal[hidden]{display:none !important;}
-        .kp-ticket{background:#fff;border-radius:14px;max-width:360px;width:100%;padding:22px 20px;text-align:center;max-height:92vh;overflow:auto;}
-        .kp-ticket h3{margin:0 0 12px;color:#005c97;}
-        .kp-qr img{width:220px;height:220px;image-rendering:pixelated;}
-        .kp-code{margin:8px 0 12px;font-size:1.05rem;}
-        .kp-tinfo{width:100%;border-collapse:collapse;font-size:.92rem;text-align:left;}
-        .kp-tinfo th{width:34%;color:#666;font-weight:normal;padding:6px 4px;border-top:1px solid #eee;}
-        .kp-tinfo td{padding:6px 4px;border-top:1px solid #eee;font-weight:bold;}
-        .kp-warn{font-size:.82rem;color:#dc3545;margin:12px 0;line-height:1.5;}
-        .kp-tbtns{display:flex;gap:8px;}
-        .kp-btn{flex:1;padding:11px;border-radius:8px;border:0;background:#0082c8;color:#fff;font-weight:bold;text-decoration:none;cursor:pointer;font-size:.95rem;}
-        .kp-btn-line{background:#fff;color:#0082c8;border:2px solid #0082c8;}
-        /* ⚠️ kp-test: 테스트 안내 (정식 오픈 시 삭제) */
-        .kp-test-banner{max-width:900px;margin:0 auto 20px;background:#fff3cd;border:2px solid #dc3545;border-radius:10px;padding:14px 18px;color:#842029;line-height:1.6;font-size:.95rem;}
-        .kp-test-banner strong{display:block;font-size:1.1rem;margin-bottom:4px;}
-        .kp-test-banner p{margin:2px 0;}
-        .kp-test-note{color:#dc3545;font-weight:bold;font-size:.88rem;margin:10px 0 0;text-align:center;}
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>온라인 예약</title>
+<link rel="stylesheet" href="css/style.css?v=20261209">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+<style>
+  .rv-wrap{max-width:720px;margin:0 auto;padding:2rem 16px 3rem;}
+  .rv-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;}
+  .rv-tab{flex:1;min-width:120px;padding:12px 8px;border:2px solid #0082c8;background:#fff;color:#0082c8;border-radius:8px;font-weight:bold;font-size:1rem;cursor:pointer;}
+  .rv-tab.on{background:#0082c8;color:#fff;}
+  .rv-box{background:#fff;border:1px solid #ddd;border-radius:10px;padding:1.2rem;margin-bottom:14px;box-shadow:0 2px 4px rgba(0,0,0,.04);}
+  .rv-box h3{margin:0 0 10px;font-size:1.05rem;color:#005c97;}
+  .rv-info{background:#eef7ff;border-color:#b8daff;color:#004085;line-height:1.6;font-size:.95rem;}
+  .rv-notice{white-space:pre-line;font-size:.92rem;line-height:1.6;color:#444;}
+  .rv-age{background:#fff3cd;border:2px solid #f0ad4e;border-radius:10px;padding:12px 14px;margin-bottom:14px;line-height:1.7;}
+  .rv-age b{color:#c0392b;}
+  .rv-closed{background:#f8d7da;color:#842029;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-weight:bold;}
+  .rv-hint{font-size:.85rem;color:#777;margin:4px 0 0;}
+  .rv-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:6px;}
+  .rv-slot{padding:10px;border:2px solid #cfe2ff;border-radius:8px;background:#f8fbff;text-align:left;cursor:pointer;font-size:.9rem;line-height:1.45;color:#222;}
+  .rv-slot b{display:block;font-size:1rem;}
+  .rv-slot.on{border-color:#0082c8;background:#dcefff;}
+  .rv-slot:disabled{opacity:.5;cursor:not-allowed;background:#f1f1f1;border-color:#ddd;}
+  .rv-term{margin:14px 0 4px;font-weight:bold;color:#333;}
+  .rv-field{margin-bottom:12px;}
+  .rv-field label{display:block;font-weight:bold;margin-bottom:4px;}
+  .rv-field input,.rv-field select,.rv-field textarea{width:100%;padding:10px;border:1px solid #ccc;border-radius:6px;font-size:1rem;box-sizing:border-box;}
+  .rv-row{display:flex;gap:6px;}
+  .rv-row input{flex:1;}
+  .rv-row button{padding:0 14px;border:0;border-radius:6px;background:#555;color:#fff;white-space:nowrap;cursor:pointer;}
+  .rv-agree{display:flex;gap:8px;align-items:flex-start;margin:10px 0;line-height:1.5;cursor:pointer;}
+  .rv-agree input{width:20px;height:20px;margin-top:2px;flex:0 0 auto;}
+  .rv-privacy{white-space:pre-line;font-size:.85rem;color:#555;background:#f8f9fa;border-radius:6px;padding:10px;max-height:140px;overflow:auto;}
+  .rv-submit{width:100%;padding:14px;border:0;border-radius:8px;background:#0082c8;color:#fff;font-size:1.1rem;font-weight:bold;cursor:pointer;margin-top:8px;}
+  .rv-submit:disabled{background:#aaa;cursor:not-allowed;}
+  .rv-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:999;padding:16px;}
+  .rv-ticket{background:#fff;border-radius:14px;max-width:380px;width:100%;padding:20px;text-align:center;max-height:90vh;overflow:auto;}
+  .rv-ticket img{width:200px;height:200px;image-rendering:pixelated;}
+  .rv-ticket table{width:100%;border-collapse:collapse;text-align:left;font-size:.95rem;margin-top:10px;}
+  .rv-ticket th{color:#666;font-weight:normal;padding:6px 4px;width:30%;border-top:1px solid #eee;vertical-align:top;}
+  .rv-ticket td{padding:6px 4px;font-weight:bold;border-top:1px solid #eee;}
+  /* ⚠️ kp-test (정식 오픈 시 삭제) */
+  .kp-test-banner{background:#fff3cd;border:2px solid #dc3545;border-radius:10px;padding:12px 16px;color:#842029;margin-bottom:16px;font-size:.92rem;line-height:1.6;}
+  [hidden]{display:none !important;}
+</style>
 </head>
-<!-- ⭐️ 예약 화면은 D1 기반, Blogger에서는 '노출위치 : 예약하기' 팝업만 불러옵니다 -->
-<body data-page="예약하기">
-    <div id="header-placeholder"></div>
+<body>
+  <div id="header-placeholder"></div>
 
-    <main class="container reserve-container">
-        <h2 style="text-align:center; margin-bottom:2rem;">예약하기</h2>
+  <main class="rv-wrap">
+    <h2 style="text-align:center;margin-bottom:1.2rem;">온라인 예약</h2>
 
-        <!-- ⚠️ kp-test: 테스트 안내 (정식 오픈 시 이 블록 삭제) -->
-        <div class="kp-test-banner" role="alert">
-            <strong>⚠️ 현재 예약 시스템 테스트 중입니다. 예약을 진행하지 마세요.</strong>
-            <p>지금 신청한 예약은 <b>실제 예약으로 인정되지 않으며</b>, 발급된 QR코드로는 <b>입장할 수 없습니다.</b></p>
-            <p>테스트 예약은 정식 오픈 전에 모두 삭제됩니다. 정식 예약 오픈 일정은 공지사항을 확인해 주세요.</p>
-        </div>
-        <!-- /kp-test -->
+    <!-- ⚠️ kp-test (정식 오픈 시 이 블록 삭제) -->
+    <div class="kp-test-banner" role="alert">
+      <b>⚠️ 현재 예약 시스템 테스트 중입니다.</b><br>
+      지금 하는 예약은 실제 예약이 아니며, 정식 오픈 전에 모두 삭제됩니다.
+    </div>
+    <!-- /kp-test -->
 
-        <!-- ⭐️ 예약 구분 탭 (D1 locations에서 생성) -->
-        <div id="program-tabs" class="kp-tabs"></div>
-        <div id="program-notice" class="kp-notice"></div>
-
-        <div class="reserve-grid">
-            <div class="step-box">
-                <div class="step-title" id="step1Title">날짜 선택</div>
-                <div id="calendarWrap">
-                    <div class="calendar-header">
-                        <button type="button" id="prevMonth">&lt;</button>
-                        <span id="currentMonth"></span>
-                        <button type="button" id="nextMonth">&gt;</button>
-                    </div>
-                    <table class="calendar-table">
-                        <thead>
-                            <tr><th style="color:red">일</th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th style="color:blue">토</th></tr>
-                        </thead>
-                        <tbody id="calendarBody"></tbody>
-                    </table>
-                    <p class="step-desc">원하시는 날짜를 선택하세요.</p>
-                </div>
-                <!-- 강습: 기수 목록 -->
-                <div id="termList" style="display:none;"></div>
-            </div>
-
-            <div class="step-box">
-                <div class="step-title" id="selectedDateDisplay">날짜를 먼저 선택해주세요</div>
-                <div class="time-list" id="timeList"></div>
-            </div>
-
-            <div class="step-box">
-                <div class="step-title">예약자 정보</div>
-                <p class="step-desc" id="peopleNote" style="text-align:right; font-size:0.8rem;"></p>
-
-                <form id="reserveForm" class="detail-form" novalidate>
-                    <input type="hidden" id="date" name="date">
-                    <input type="hidden" id="slotId" name="slotId">
-
-                    <!-- 강습 전용 -->
-                    <fieldset class="kp-fs" data-mode="course" hidden disabled>
-                        <div class="form-row">
-                            <label>수강생 이름 *</label>
-                            <input type="text" id="studentName" required>
-                        </div>
-                        <div class="form-row">
-                            <label>수강생 생년월일 *</label>
-                            <div class="flex-row">
-                                <input type="number" id="sBirthYear" placeholder="YYYY" style="width:35%" required> 년
-                                <input type="number" id="sBirthMonth" placeholder="MM" style="width:25%" required> 월
-                                <input type="number" id="sBirthDay" placeholder="DD" style="width:25%" required> 일
-                            </div>
-                        </div>
-                        <div class="form-row">
-                            <label>특이사항 (선택)</label>
-                            <input type="text" id="studentNote" placeholder="건강상태 등 안전관리에 필요한 사항">
-                        </div>
-                    </fieldset>
-
-                    <div class="form-row">
-                        <label id="nameLabel">이름 *</label>
-                        <input type="text" id="name" required>
-                    </div>
-                    <div class="form-row">
-                        <label>연락처 *</label>
-                        <div class="flex-row">
-                            <select id="phone1" style="width:30%"><option>010</option></select> -
-                            <input type="text" id="phone2" style="width:30%" maxlength="4" inputmode="numeric" pattern="\d{3,4}" required> -
-                            <input type="text" id="phone3" style="width:30%" maxlength="4" inputmode="numeric" pattern="\d{4}" required>
-                        </div>
-                    </div>
-
-                    <!-- 아이스링크·튜브 전용 -->
-                    <fieldset class="kp-fs" data-mode="daily">
-                        <div class="form-row">
-                            <label>이메일 *</label>
-                            <div class="flex-row">
-                                <input type="text" id="email1" style="width:40%" required> @
-                                <input type="text" id="email2" style="width:50%" required>
-                            </div>
-                        </div>
-                        <div class="form-row">
-                            <label>생년월일 *</label>
-                            <div class="flex-row">
-                                <input type="number" id="birthYear" placeholder="YYYY" style="width:35%" required> 년
-                                <input type="number" id="birthMonth" placeholder="MM" style="width:25%" required> 월
-                                <input type="number" id="birthDay" placeholder="DD" style="width:25%" required> 일
-                            </div>
-                        </div>
-                        <div class="form-row">
-                            <label>주소 *</label>
-                            <div class="flex-row" style="margin-bottom:5px;">
-                                <input type="text" id="postcode" placeholder="우편번호" readonly style="width:50%; background:#f0f0f0;">
-                                <button type="button" onclick="execDaumPostcode()" class="btn-black">주소 검색</button>
-                            </div>
-                            <input type="text" id="address1" placeholder="기본주소" readonly style="width:100%; margin-bottom:5px; background:#f0f0f0;" required>
-                            <input type="text" id="address2" placeholder="상세주소" style="width:100%;">
-                            <p id="address-notice" style="color:#dc3545; font-size:0.85rem; margin:5px 0 0; display:none;"></p>
-                        </div>
-                        <div class="form-row">
-                            <label>인원 *</label>
-                            <div class="counter-box">
-                                <button type="button" id="btnMinus">-</button>
-                                <input type="number" id="people" value="1" min="1" max="4" readonly>
-                                <button type="button" id="btnPlus">+</button>
-                            </div>
-                        </div>
-                    </fieldset>
-
-                    <div class="privacy-box">
-                        <strong>개인정보 수집 및 이용 안내</strong>
-                        <p>- 수집항목: <span id="privacyItems"></span></p>
-                        <p>- 이용목적: 예약 관리, 본인 확인, 입장 확인, 운영 관련 안내</p>
-                        <p>- 보유기간: 해당 시설 운영기간 종료 후 1년 (관계 법령에 따라 보존이 필요한 경우 그 기간)</p>
-                        <p>- 예약 정보는 Cloudflare, Inc.의 국외 서버에 저장됩니다. 자세한 내용은 <a href="/privacy" target="_blank">개인정보처리방침</a> 제7조를 확인하세요.</p>
-                        <label class="privacy-agree">
-                            <input type="checkbox" id="privacyAgree" required> (필수) 개인정보 수집 및 이용에 동의합니다.
-                        </label>
-                    </div>
-
-                    <!-- ⚠️ kp-test (정식 오픈 시 삭제) -->
-                    <p class="kp-test-note">⚠️ 테스트 기간에는 예약이 실제로 접수되지 않습니다.</p>
-
-                    <button type="submit" class="submit-btn" id="submitBtn" style="margin-top:1rem;">예약 신청하기</button>
-                </form>
-            </div>
-        </div>
-    </main>
-
-    <!-- 예약증(QR) 팝업 -->
-    <div id="ticketModal" class="kp-modal" hidden>
-        <div class="kp-ticket" role="dialog" aria-modal="true" aria-labelledby="ticketTitle">
-            <h3 id="ticketTitle">예약이 완료되었습니다</h3>
-            <!-- ⚠️ kp-test (정식 오픈 시 삭제) -->
-            <p class="kp-test-note" style="margin:0 0 10px;">⚠️ 테스트 예약입니다. 이 QR코드로는 입장할 수 없습니다.</p>
-            <div id="ticketQr" class="kp-qr"></div>
-            <p class="kp-code">예약번호 <b id="ticketCode"></b></p>
-            <table class="kp-tinfo"><tbody id="ticketInfo"></tbody></table>
-            <p class="kp-warn">입장할 때 이 QR코드를 보여주세요.<br>화면을 캡처하거나 [QR 저장]을 눌러 꼭 보관하세요.</p>
-            <div class="kp-tbtns">
-                <a id="ticketSave" class="kp-btn" href="#" download>QR 저장</a>
-                <button type="button" id="ticketClose" class="kp-btn kp-btn-line">닫기</button>
-            </div>
-        </div>
+    <div class="rv-box rv-info">
+      📍 <b>서산시 관내 거주자만 접수할 수 있습니다.</b><br>
+      관외 거주자로 확인되거나 주소를 거짓으로 입력하면 예약이 취소될 수 있습니다.
     </div>
 
-    <div id="footer-placeholder"></div>
+    <p id="loading" class="rv-hint" style="text-align:center;">예약 정보를 불러오는 중...</p>
+    <div id="tabs" class="rv-tabs"></div>
 
-    <!-- main.js는 넣지 않음 (메뉴는 아래 loadIncludes에서 처리) -->
-    <script src="js/reserve.js?v=20261202"></script>
-    <script>
-        async function loadIncludes() {
-            function runScripts(box) {
-                box.querySelectorAll('script').forEach(old => {
-                    const s = document.createElement('script');
-                    s.textContent = old.textContent;
-                    old.replaceWith(s);
-                });
-            }
-            try {
-                const headerBox = document.getElementById('header-placeholder');
-                headerBox.innerHTML = await (await fetch('header.html?v=' + Date.now())).text();
-                runScripts(headerBox);
-                const footerBox = document.getElementById('footer-placeholder');
-                footerBox.innerHTML = await (await fetch('footer.html?v=' + Date.now())).text();
-                runScripts(footerBox);
-                const menuToggle = document.getElementById('menuToggle');
-                const navMenu = document.getElementById('navMenu');
-                if (menuToggle && navMenu) {
-                    menuToggle.addEventListener('click', () => navMenu.classList.toggle('active'));
-                }
-            } catch (e) { console.error('헤더/푸터 로드 실패', e); }
+    <div id="app" hidden>
+      <div id="ageBox" class="rv-age" hidden></div>
+
+      <div id="noticeBox" class="rv-box" hidden>
+        <h3>이용 안내</h3>
+        <div class="rv-notice" id="noticeText"></div>
+      </div>
+
+      <!-- 1. 회차 선택 -->
+      <div class="rv-box">
+        <h3 id="stepSlotTitle">1. 날짜와 회차 선택</h3>
+        <div id="closedMsg" class="rv-closed" hidden></div>
+        <div class="rv-field" id="dateField">
+          <label for="date">이용일</label>
+          <input type="date" id="date">
+          <p class="rv-hint" id="dateHint"></p>
+        </div>
+        <p class="rv-hint" id="slotMsg"></p>
+        <div id="slots"></div>
+        <p class="rv-hint" style="margin-top:10px;">※ 예약은 회차 시작 <b id="cutoffText">20</b>분 전에 마감됩니다.</p>
+      </div>
+
+      <!-- 2. 정보 입력 / 3. 동의 -->
+      <form id="form" class="rv-box" novalidate>
+        <h3>2. 예약자 정보</h3>
+
+        <div id="courseFields" hidden>
+          <div class="rv-field">
+            <label for="sName">수강생 이름</label>
+            <input type="text" id="sName" maxlength="30">
+          </div>
+          <div class="rv-field">
+            <label for="sBirth">수강생 생년월일</label>
+            <input type="date" id="sBirth">
+            <p class="rv-hint" id="sBirthHint" style="color:#c0392b;"></p>
+          </div>
+          <div class="rv-field">
+            <label for="sNote">특이사항 (선택)</label>
+            <textarea id="sNote" rows="2" maxlength="300" placeholder="알레르기, 건강 상태 등 강사가 알아야 할 내용"></textarea>
+          </div>
+        </div>
+
+        <div class="rv-field">
+          <label for="name" id="nameLabel">예약자 이름</label>
+          <input type="text" id="name" maxlength="30" autocomplete="name">
+        </div>
+        <div class="rv-field">
+          <label for="phone">연락처</label>
+          <input type="tel" id="phone" maxlength="11" inputmode="numeric" autocomplete="tel" placeholder="숫자만 입력 (예: 01012345678)">
+        </div>
+
+        <div id="dailyFields">
+          <div class="rv-field">
+            <label for="people">인원</label>
+            <select id="people"></select>
+            <p class="rv-hint" id="peopleNote"></p>
+          </div>
+          <div class="rv-field">
+            <label for="email">이메일</label>
+            <input type="email" id="email" maxlength="100" autocomplete="email" placeholder="example@email.com">
+          </div>
+          <div class="rv-field">
+            <label for="birth">예약자 생년월일</label>
+            <input type="date" id="birth">
+          </div>
+          <div class="rv-field">
+            <label>주소 <span style="font-weight:normal;color:#c0392b;">(서산시 관내 주소만 가능)</span></label>
+            <div class="rv-row">
+              <input type="text" id="postcode" readonly placeholder="우편번호">
+              <button type="button" id="btnAddr">주소 검색</button>
+            </div>
+            <input type="text" id="address1" readonly placeholder="[주소 검색]을 눌러주세요" style="margin-top:6px;">
+            <input type="text" id="address2" maxlength="200" placeholder="상세주소" style="margin-top:6px;">
+            <p class="rv-hint" id="addrNotice"></p>
+          </div>
+        </div>
+
+        <h3 style="margin-top:18px;">3. 동의</h3>
+        <div class="rv-privacy" id="privacyText"></div>
+        <label class="rv-agree"><input type="checkbox" id="agree"><span>개인정보 수집 및 이용에 동의합니다. <b>(필수)</b></span></label>
+        <label class="rv-agree"><input type="checkbox" id="seosanAgree"><span>서산시 관내 거주자임을 확인합니다. 관외 거주자로 확인되면 예약이 취소될 수 있습니다. <b>(필수)</b></span></label>
+
+        <button type="submit" class="rv-submit" id="btnSubmit">예약 신청하기</button>
+      </form>
+    </div>
+  </main>
+
+  <div id="footer-placeholder"></div>
+
+  <!-- 예약증 팝업 -->
+  <div class="rv-modal" id="modal" hidden>
+    <div class="rv-ticket" id="ticket"></div>
+  </div>
+
+  <script>
+    async function loadIncludes() {
+      function runScripts(box) {
+        box.querySelectorAll('script').forEach(old => {
+          const s = document.createElement('script');
+          s.textContent = old.textContent;
+          old.replaceWith(s);
+        });
+      }
+      try {
+        const headerBox = document.getElementById('header-placeholder');
+        headerBox.innerHTML = await (await fetch('header.html?v=' + Date.now())).text();
+        runScripts(headerBox);
+        const footerBox = document.getElementById('footer-placeholder');
+        footerBox.innerHTML = await (await fetch('footer.html?v=' + Date.now())).text();
+        runScripts(footerBox);
+        const menuToggle = document.getElementById('menuToggle');
+        const navMenu = document.getElementById('navMenu');
+        if (menuToggle && navMenu) menuToggle.addEventListener('click', () => navMenu.classList.toggle('active'));
+      } catch (e) { console.error('헤더/푸터 로드 실패', e); }
+    }
+    loadIncludes();
+  </script>
+
+  <script>
+  (function () {
+    'use strict';
+    const API = '/api/reserve';
+    const QR_PREFIX = 'KNY1:';
+    // ▼ 운영 값 (API의 강습 연령 검사, reservation_rules.book_cutoff_min과 같게 유지)
+    const AGE_MIN = '2014-01-01';
+    const AGE_MAX = '2020-12-31';
+    const CUTOFF_MIN = 20;
+    const SEOSAN_ADDRESS_CHECK = true;   // 주소에 '서산'이 없으면 신청 막기
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const dot = (d) => String(d || '').replace(/-/g, '.');
+    const WEEK = '일월화수목금토';
+    const wd = (d) => WEEK[new Date(d + 'T00:00:00Z').getUTCDay()];
+    const todayKST = () => new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const STATE = { full: '마감', past: '예약마감', closed: '운영중단' };
+
+    let cfg = null, prog = null, slots = [], slotId = null, blocked = false;
+
+    async function api(path, body) {
+      const opt = body
+        ? { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+        : { cache: 'no-store' };
+      const r = await fetch(`${API}/${path}`, opt);
+      const ct = r.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) throw new Error('예약 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || '서버 오류가 발생했습니다.');
+      return d;
+    }
+
+    // ---------- 시작 ----------
+    async function init() {
+      try { cfg = await api('config'); }
+      catch (e) { $('loading').textContent = e.message; return; }
+      if (!cfg.programs || !cfg.programs.length) { $('loading').textContent = '현재 예약할 수 있는 항목이 없습니다.'; return; }
+      $('loading').hidden = true;
+      $('cutoffText').textContent = CUTOFF_MIN;
+      $('tabs').innerHTML = cfg.programs.map((p) =>
+        `<button type="button" class="rv-tab" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('');
+      const want = new URLSearchParams(location.search).get('program');
+      select(cfg.programs.some((p) => p.id === want) ? want : cfg.programs[0].id);
+    }
+
+    $('tabs').addEventListener('click', (e) => {
+      const b = e.target.closest('.rv-tab');
+      if (b) select(b.dataset.id);
+    });
+
+    // ---------- 탭 선택 ----------
+    function select(id) {
+      prog = cfg.programs.find((p) => p.id === id);
+      document.querySelectorAll('.rv-tab').forEach((b) => b.classList.toggle('on', b.dataset.id === id));
+      $('app').hidden = false;
+      const course = prog.kind === 'course';
+
+      $('ageBox').hidden = !course;
+      if (course) {
+        $('ageBox').innerHTML =
+          `🎓 <b>접수 대상: ${dot(AGE_MIN)} ~ ${dot(AGE_MAX)} 출생자</b><br>` +
+          `📍 <b>서산시 관내 거주자</b>만 접수할 수 있습니다.<br>` +
+          `수강생 1명당 1건씩 신청해 주세요. (반별 정원 마감 시 접수 종료)`;
+      }
+      $('noticeBox').hidden = !prog.notice;
+      $('noticeText').textContent = prog.notice || '';
+      $('privacyText').textContent = prog.privacy_items ||
+        '수집 항목: 이름, 연락처 등 예약에 필요한 정보\n이용 목적: 예약 확인 및 입장 관리\n보유 기간: 운영 종료 후 지체 없이 파기';
+      $('addrNotice').textContent = prog.address_notice || '';
+
+      $('stepSlotTitle').textContent = course ? '1. 교실(반) 선택' : '1. 날짜와 회차 선택';
+      $('dateField').hidden = course;
+      $('courseFields').hidden = !course;
+      $('dailyFields').hidden = course;
+      $('nameLabel').textContent = course ? '보호자 이름' : '예약자 이름';
+      $('sBirth').min = AGE_MIN;
+      $('sBirth').max = AGE_MAX;
+      $('sBirthHint').textContent = `※ ${dot(AGE_MIN)} ~ ${dot(AGE_MAX)} 출생자만 신청할 수 있습니다.`;
+
+      const max = Math.max(1, Number(prog.max_people) || 1);
+      $('people').innerHTML = Array.from({ length: max }, (_, i) => `<option value="${i + 1}">${i + 1}명</option>`).join('');
+      $('peopleNote').textContent = prog.people_note || '';
+
+      const t = todayKST();
+      const start = cfg.rule.start_date > t ? cfg.rule.start_date : t;
+      $('date').min = start;
+      $('date').max = cfg.rule.end_date;
+      $('dateHint').textContent = `운영기간: ${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)}`;
+      const v = $('date').value;
+      if (v && (v < start || v > cfg.rule.end_date)) $('date').value = '';
+
+      loadSlots();
+    }
+
+    // ---------- 회차 ----------
+    async function loadSlots() {
+      slotId = null; slots = []; blocked = false;
+      $('slots').innerHTML = '';
+      $('closedMsg').hidden = true;
+      updateSubmit();
+
+      const course = prog.kind === 'course';
+      const date = $('date').value;
+      if (!course && !date) { $('slotMsg').textContent = '이용일을 먼저 선택해 주세요.'; return; }
+      $('slotMsg').textContent = '회차를 불러오는 중...';
+
+      const myProg = prog.id;
+      try {
+        const q = new URLSearchParams({ program: prog.id });
+        if (!course) q.set('date', date);
+        const d = await api('slots?' + q.toString());
+        if (myProg !== prog.id || (!course && date !== $('date').value)) return;   // 늦게 도착한 응답은 무시
+
+        slots = d.slots || [];
+        if (d.closedMsg) {
+          blocked = true;
+          $('closedMsg').hidden = false;
+          $('closedMsg').textContent = `⏰ ${d.closedMsg}`;
         }
-        loadIncludes();
-
-        function execDaumPostcode() {
-            new daum.Postcode({
-                oncomplete: function (data) {
-                    document.getElementById('postcode').value = data.zonecode;
-                    document.getElementById('address1').value = data.address;
-                    document.getElementById('address2').focus();
-                }
-            }).open();
+        if (!slots.length) {
+          $('slotMsg').textContent = d.reason || '선택할 수 있는 회차가 없습니다.';
+        } else {
+          $('slotMsg').textContent = d.memo ? `📌 ${d.memo}` : '';
+          renderSlots(course);
         }
+      } catch (e) {
+        $('slotMsg').textContent = e.message;
+      }
+      updateSubmit();
+    }
 
-        // ⚠️ kp-test: 신청 전에 한 번 더 확인 (정식 오픈 시 이 블록 삭제)
-        document.addEventListener('submit', function (e) {
-            if (e.target && e.target.id === 'reserveForm' &&
-                !confirm('현재 테스트 중입니다.\n이 예약은 실제 예약으로 인정되지 않고 입장에 사용할 수 없습니다.\n\n테스트 목적이 아니라면 [취소]를 눌러주세요.')) {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-            }
-        }, true);
-        // /kp-test
-    </script>
+    function slotBtn(s) {
+      const ok = s.state === 'open' && !blocked;
+      const sub = s.state === 'open' ? `잔여 ${s.remain} / ${s.capacity}명` : (STATE[s.state] || '예약불가');
+      return `<button type="button" class="rv-slot" data-id="${s.id}" ${ok ? '' : 'disabled'}>
+                <b>${esc(s.round_label)}</b>${esc(s.start_time)} ~ ${esc(s.end_time)}<br>${esc(sub)}
+              </button>`;
+    }
 
-    <!-- ⭐️ Blogger 팝업만 처리 (손대지 않음) -->
-    <script src="js/blogger-content.js?v=20260813"></script>
+    function renderSlots(course) {
+      if (!course) {
+        $('slots').innerHTML = `<div class="rv-slots">${slots.map(slotBtn).join('')}</div>`;
+        return;
+      }
+      const groups = new Map();
+      slots.forEach((s) => {
+        const k = s.term_no ?? 0;
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(s);
+      });
+      $('slots').innerHTML = [...groups].map(([no, list]) => {
+        const f = list[0], end = f.term_end || f.term_start;
+        const range = f.term_start
+          ? ` (${dot(f.term_start)}(${wd(f.term_start)}) ~ ${dot(end).slice(5)}(${wd(end)}))` : '';
+        return `<div class="rv-term">${no ? esc(no) + '기' : '강습'}${esc(range)}</div>
+                <div class="rv-slots">${list.map(slotBtn).join('')}</div>`;
+      }).join('');
+    }
+
+    $('slots').addEventListener('click', (e) => {
+      const b = e.target.closest('.rv-slot');
+      if (!b || b.disabled) return;
+      slotId = Number(b.dataset.id);
+      document.querySelectorAll('.rv-slot').forEach((x) => x.classList.toggle('on', x === b));
+    });
+
+    function updateSubmit() {
+      $('btnSubmit').disabled = blocked;
+      $('btnSubmit').textContent = blocked ? '접수 시작 전입니다' : '예약 신청하기';
+    }
+
+    $('date').addEventListener('change', loadSlots);
+    $('phone').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
+
+    // ---------- 주소 검색 ----------
+    function openAddr() {
+      if (!window.daum || !window.daum.Postcode) { alert('주소 검색을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'); return; }
+      new daum.Postcode({
+        oncomplete: (d) => {
+          $('postcode').value = d.zonecode;
+          $('address1').value = d.roadAddress || d.jibunAddress;
+          if (SEOSAN_ADDRESS_CHECK && !$('address1').value.includes('서산'))
+            alert('서산시 관내 주소만 예약할 수 있습니다.');
+          $('address2').focus();
+        },
+      }).open();
+    }
+    $('btnAddr').addEventListener('click', openAddr);
+    $('address1').addEventListener('click', openAddr);
+
+    // ---------- 예약 신청 ----------
+    $('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (blocked) return;
+      const course = prog.kind === 'course';
+      const s = slots.find((x) => x.id === slotId);
+      if (!s) return alert(course ? '교실(반)을 선택해 주세요.' : '회차를 선택해 주세요.');
+
+      const body = {
+        program_id: prog.id, slot_id: s.id,
+        agree: $('agree').checked, seosan_agree: $('seosanAgree').checked,
+      };
+
+      if (course) {
+        const sName = $('sName').value.trim(), sBirth = $('sBirth').value;
+        if (!sName) return alert('수강생 이름을 입력해 주세요.');
+        if (!sBirth) return alert('수강생 생년월일을 입력해 주세요.');
+        if (sBirth < AGE_MIN || sBirth > AGE_MAX)
+          return alert(`강습 접수 대상이 아닙니다.\n(대상: ${dot(AGE_MIN)} ~ ${dot(AGE_MAX)} 출생자)`);
+        Object.assign(body, { student_name: sName, student_birth: sBirth, student_note: $('sNote').value.trim() });
+      }
+
+      const name = $('name').value.trim(), phone = $('phone').value.replace(/\D/g, '');
+      if (!name) return alert(course ? '보호자 이름을 입력해 주세요.' : '예약자 이름을 입력해 주세요.');
+      if (!/^01\d{8,9}$/.test(phone)) return alert('연락처를 숫자만 정확히 입력해 주세요.');
+      Object.assign(body, { name, phone });
+
+      if (!course) {
+        const email = $('email').value.trim(), birth = $('birth').value, a1 = $('address1').value.trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return alert('이메일을 확인해 주세요.');
+        if (!birth) return alert('예약자 생년월일을 입력해 주세요.');
+        if (!a1) return alert('[주소 검색]으로 주소를 입력해 주세요.');
+        if (SEOSAN_ADDRESS_CHECK && !a1.includes('서산'))
+          return alert('서산시 관내 거주자만 예약할 수 있습니다.\n주소를 확인해 주세요.');
+        Object.assign(body, {
+          date: $('date').value, people: Number($('people').value), email, birth,
+          postcode: $('postcode').value, address1: a1, address2: $('address2').value.trim(),
+        });
+      }
+
+      if (!body.agree) return alert('개인정보 수집 및 이용에 동의해 주세요.');
+      if (!body.seosan_agree) return alert('서산시 관내 거주자 확인에 동의해 주세요.');
+
+      // ⚠️ kp-test (정식 오픈 시 이 confirm 삭제)
+      if (!confirm('⚠️ 현재 예약 시스템 테스트 중입니다.\n지금 하는 예약은 실제 예약이 아니며 정식 오픈 전에 삭제됩니다.\n계속할까요?')) return;
+
+      const btn = $('btnSubmit');
+      btn.disabled = true; btn.textContent = '예약 처리 중...';
+      try {
+        const d = await api('submit', body);
+        showTicket(d);
+        ['sName', 'sBirth', 'sNote'].forEach((id) => { $(id).value = ''; });
+        $('agree').checked = false; $('seosanAgree').checked = false;
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        loadSlots();   // 잔여 인원 새로고침 (버튼 상태도 함께 복구)
+      }
+    });
+
+    // ---------- 예약증 ----------
+    function showTicket(d) {
+      const t = d.ticket, course = !!t.student_name;
+      let qr = '';
+      if (typeof window.qrcode === 'function' && d.qr_token) {
+        const q = window.qrcode(0, 'M');
+        q.addData(QR_PREFIX + d.qr_token);
+        q.make();
+        const url = q.createDataURL(6, 4);
+        qr = `<img src="${url}" alt="입장 QR코드"><br>
+              <a href="${url}" download="입장QR_${esc(d.code)}.gif" style="font-weight:bold;color:#0082c8;">QR 저장</a>`;
+      }
+      const end = t.date_end || t.date;
+      const dateText = t.date === end ? `${dot(t.date)}(${wd(t.date)})`
+        : `${dot(t.date)}(${wd(t.date)}) ~ ${dot(end).slice(5)}(${wd(end)})`;
+      const rows = [
+        ['예약번호', d.code],
+        ['구분', t.location],
+        [course ? '기간' : '이용일', dateText],
+        [course ? '교실' : '회차', `${t.time_slot} ${t.start_time} ~ ${t.end_time}`],
+        course ? ['수강생', t.student_name] : ['인원', `${t.people}명`],
+        [course ? '보호자' : '예약자', t.name],
+      ];
+      $('ticket').innerHTML = `
+        <h3 style="margin:0 0 6px;">✅ 예약이 완료되었습니다</h3>
+        <p class="rv-hint" style="color:#c0392b;font-weight:bold;">⚠️ 테스트 예약입니다 (정식 오픈 전 삭제)</p>
+        ${qr}
+        <table><tbody>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>
+        <p class="rv-hint" style="margin-top:10px;line-height:1.5;">
+          입장할 때 이 QR코드를 보여주세요. 화면을 캡처하거나 [QR 저장]을 눌러 보관하세요.<br>
+          예약 조회와 취소는 [예약조회] 메뉴에서 이름과 연락처로 할 수 있어요.
+        </p>
+        <button type="button" class="rv-submit" id="btnClose">닫기</button>`;
+      $('modal').hidden = false;
+      $('btnClose').onclick = () => { $('modal').hidden = true; };
+    }
+
+    init();
+  })();
+  </script>
 </body>
 </html>
