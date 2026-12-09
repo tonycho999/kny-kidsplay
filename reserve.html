@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>온라인 예약</title>
-<link rel="stylesheet" href="css/style.css?v=20261209">
+<link rel="stylesheet" href="css/style.css?v=20261209b">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
 <style>
@@ -21,12 +21,24 @@
   .rv-age b{color:#c0392b;}
   .rv-closed{background:#f8d7da;color:#842029;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-weight:bold;}
   .rv-hint{font-size:.85rem;color:#777;margin:4px 0 0;}
+  .rv-sub{font-weight:bold;color:#333;margin:12px 0 6px;}
   .rv-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:6px;}
   .rv-slot{padding:10px;border:2px solid #cfe2ff;border-radius:8px;background:#f8fbff;text-align:left;cursor:pointer;font-size:.9rem;line-height:1.45;color:#222;}
   .rv-slot b{display:block;font-size:1rem;}
   .rv-slot.on{border-color:#0082c8;background:#dcefff;}
   .rv-slot:disabled{opacity:.5;cursor:not-allowed;background:#f1f1f1;border-color:#ddd;}
-  .rv-term{margin:14px 0 4px;font-weight:bold;color:#333;}
+  /* 강습: 기수 / 교실 */
+  .rv-terms{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;}
+  .rv-termbtn{padding:8px;border:2px solid #d6c8ef;border-radius:8px;background:#faf7ff;cursor:pointer;font-size:.85rem;line-height:1.4;color:#333;}
+  .rv-termbtn b{display:block;font-size:1.05rem;color:#6a1b9a;}
+  .rv-termbtn small{color:#777;}
+  .rv-termbtn.on{border-color:#6a1b9a;background:#efe5ff;}
+  .rv-class{display:flex;gap:8px;align-items:stretch;padding:8px 0;border-top:1px solid #eee;}
+  .rv-class-time{flex:0 0 110px;font-size:.85rem;color:#555;line-height:1.4;display:flex;flex-direction:column;justify-content:center;}
+  .rv-class-time b{font-size:.98rem;color:#222;}
+  .rv-class-btns{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .rv-class-btns .rv-slot{text-align:center;}
+  .rv-pick{background:#e8f5e9;color:#1b5e20;border-radius:8px;padding:8px 12px;margin-top:10px;font-weight:bold;font-size:.92rem;}
   .rv-field{margin-bottom:12px;}
   .rv-field label{display:block;font-weight:bold;margin-bottom:4px;}
   .rv-field input,.rv-field select,.rv-field textarea{width:100%;padding:10px;border:1px solid #ccc;border-radius:6px;font-size:1rem;box-sizing:border-box;}
@@ -89,7 +101,8 @@
         </div>
         <p class="rv-hint" id="slotMsg"></p>
         <div id="slots"></div>
-        <p class="rv-hint" style="margin-top:10px;">※ 예약은 회차 시작 <b id="cutoffText">20</b>분 전에 마감됩니다.</p>
+        <div id="pickMsg" class="rv-pick" hidden></div>
+        <p class="rv-hint" id="cutoffNote" style="margin-top:10px;"></p>
       </div>
 
       <!-- 2. 정보 입력 / 3. 동의 -->
@@ -108,7 +121,7 @@
           </div>
           <div class="rv-field">
             <label for="sNote">특이사항 (선택)</label>
-            <textarea id="sNote" rows="2" maxlength="300" placeholder="알레르기, 건강 상태 등 강사가 알아야 할 내용"></textarea>
+            <textarea id="sNote" rows="2" maxlength="300" placeholder="알레르기, 건강 상태, 스케이트 경험 등 강사가 알아야 할 내용"></textarea>
           </div>
         </div>
 
@@ -198,6 +211,7 @@
     const AGE_MAX = '2020-12-31';
     const CUTOFF_MIN = 20;
     const SEOSAN_ADDRESS_CHECK = true;   // 주소에 '서산'이 없으면 신청 막기
+    const COURSE_LESSONS = 4;            // 기수별 강습 횟수 (안내용)
 
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -206,9 +220,15 @@
     const wd = (d) => WEEK[new Date(d + 'T00:00:00Z').getUTCDay()];
     const todayKST = () => new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-    const STATE = { full: '마감', past: '예약마감', closed: '운영중단' };
+    const STATE = { full: '마감', past: '접수마감', closed: '운영중단' };
+    // '13:00' → '1시 교실', '11:30' → '11시30분 교실'
+    const classLabel = (t) => {
+      const [h, m] = String(t || '').split(':').map(Number);
+      return `${h > 12 ? h - 12 : h}시${m ? m + '분' : ''} 교실`;
+    };
+    const lvOrder = (s) => (String(s.round_label).includes('초급') ? 0 : String(s.round_label).includes('중급') ? 1 : 2);
 
-    let cfg = null, prog = null, slots = [], slotId = null, blocked = false;
+    let cfg = null, prog = null, slots = [], slotId = null, blocked = false, termNo = null;
 
     async function api(path, body) {
       const opt = body
@@ -228,7 +248,6 @@
       catch (e) { $('loading').textContent = e.message; return; }
       if (!cfg.programs || !cfg.programs.length) { $('loading').textContent = '현재 예약할 수 있는 항목이 없습니다.'; return; }
       $('loading').hidden = true;
-      $('cutoffText').textContent = CUTOFF_MIN;
       $('tabs').innerHTML = cfg.programs.map((p) =>
         `<button type="button" class="rv-tab" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('');
       const want = new URLSearchParams(location.search).get('program');
@@ -243,6 +262,7 @@
     // ---------- 탭 선택 ----------
     function select(id) {
       prog = cfg.programs.find((p) => p.id === id);
+      termNo = null;
       document.querySelectorAll('.rv-tab').forEach((b) => b.classList.toggle('on', b.dataset.id === id));
       $('app').hidden = false;
       const course = prog.kind === 'course';
@@ -252,7 +272,9 @@
         $('ageBox').innerHTML =
           `🎓 <b>접수 대상: ${dot(AGE_MIN)} ~ ${dot(AGE_MAX)} 출생자</b><br>` +
           `📍 <b>서산시 관내 거주자</b>만 접수할 수 있습니다.<br>` +
-          `수강생 1명당 1건씩 신청해 주세요. (반별 정원 마감 시 접수 종료)`;
+          `📅 기수별 ${COURSE_LESSONS}회 강습 (1회 50분) · 교실 시간마다 초급반 / 중급반 운영<br>` +
+          `⛸️ 중급반은 초보자 신청 불가 (양발 밀고 팔 젓기 주행 가능자만)<br>` +
+          `수강생 1명당 1건씩 신청해 주세요. 반 정원이 차면 접수가 끝납니다.`;
       }
       $('noticeBox').hidden = !prog.notice;
       $('noticeText').textContent = prog.notice || '';
@@ -260,7 +282,10 @@
         '수집 항목: 이름, 연락처 등 예약에 필요한 정보\n이용 목적: 예약 확인 및 입장 관리\n보유 기간: 운영 종료 후 지체 없이 파기';
       $('addrNotice').textContent = prog.address_notice || '';
 
-      $('stepSlotTitle').textContent = course ? '1. 교실(반) 선택' : '1. 날짜와 회차 선택';
+      $('stepSlotTitle').textContent = course ? '1. 기수와 교실(반) 선택' : '1. 날짜와 회차 선택';
+      $('cutoffNote').textContent = course
+        ? `※ 각 기수의 첫 수업 시작 ${CUTOFF_MIN}분 전에 접수가 마감됩니다.`
+        : `※ 예약은 회차 시작 ${CUTOFF_MIN}분 전에 마감됩니다.`;
       $('dateField').hidden = course;
       $('courseFields').hidden = !course;
       $('dailyFields').hidden = course;
@@ -289,6 +314,7 @@
       slotId = null; slots = []; blocked = false;
       $('slots').innerHTML = '';
       $('closedMsg').hidden = true;
+      showPick();
       updateSubmit();
 
       const course = prog.kind === 'course';
@@ -313,7 +339,7 @@
           $('slotMsg').textContent = d.reason || '선택할 수 있는 회차가 없습니다.';
         } else {
           $('slotMsg').textContent = d.memo ? `📌 ${d.memo}` : '';
-          renderSlots(course);
+          if (course) renderCourse(); else renderDaily();
         }
       } catch (e) {
         $('slotMsg').textContent = e.message;
@@ -321,40 +347,96 @@
       updateSubmit();
     }
 
-    function slotBtn(s) {
-      const ok = s.state === 'open' && !blocked;
-      const sub = s.state === 'open' ? `잔여 ${s.remain} / ${s.capacity}명` : (STATE[s.state] || '예약불가');
-      return `<button type="button" class="rv-slot" data-id="${s.id}" ${ok ? '' : 'disabled'}>
-                <b>${esc(s.round_label)}</b>${esc(s.start_time)} ~ ${esc(s.end_time)}<br>${esc(sub)}
-              </button>`;
+    function subText(s) {
+      return s.state === 'open' ? `잔여 ${s.remain} / ${s.capacity}명` : (STATE[s.state] || '예약불가');
     }
 
-    function renderSlots(course) {
-      if (!course) {
-        $('slots').innerHTML = `<div class="rv-slots">${slots.map(slotBtn).join('')}</div>`;
-        return;
-      }
+    // 아이스링크 · 눈썰매장
+    function renderDaily() {
+      $('slots').innerHTML = `<div class="rv-slots">${slots.map((s) => {
+        const ok = s.state === 'open' && !blocked;
+        return `<button type="button" class="rv-slot" data-id="${s.id}" ${ok ? '' : 'disabled'}>
+                  <b>${esc(s.round_label)}</b>${esc(s.start_time)} ~ ${esc(s.end_time)}<br>${esc(subText(s))}
+                </button>`;
+      }).join('')}</div>`;
+    }
+
+    // 강습: ① 기수 → ② 교실 시간 × 반
+    function termState(list) {
+      const open = list.filter((s) => s.state === 'open');
+      if (open.length) return `잔여 ${open.reduce((a, s) => a + s.remain, 0)}명`;
+      return list.every((s) => s.state === 'past') ? '접수마감' : '마감';
+    }
+
+    function renderCourse() {
       const groups = new Map();
       slots.forEach((s) => {
-        const k = s.term_no ?? 0;
+        const k = Number(s.term_no) || 0;
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(s);
       });
-      $('slots').innerHTML = [...groups].map(([no, list]) => {
-        const f = list[0], end = f.term_end || f.term_start;
+      const terms = [...groups.keys()].sort((a, b) => a - b);
+      if (!groups.has(termNo)) {
+        const firstOpen = terms.find((k) => groups.get(k).some((s) => s.state === 'open'));
+        termNo = firstOpen !== undefined ? firstOpen : terms[0];
+      }
+
+      const termHtml = terms.map((no) => {
+        const list = groups.get(no), f = list[0], end = f.term_end || f.term_start;
         const range = f.term_start
-          ? ` (${dot(f.term_start)}(${wd(f.term_start)}) ~ ${dot(end).slice(5)}(${wd(end)}))` : '';
-        return `<div class="rv-term">${no ? esc(no) + '기' : '강습'}${esc(range)}</div>
-                <div class="rv-slots">${list.map(slotBtn).join('')}</div>`;
+          ? `${dot(f.term_start).slice(5)}(${wd(f.term_start)}) ~ ${dot(end).slice(5)}(${wd(end)})` : '';
+        return `<button type="button" class="rv-termbtn ${no === termNo ? 'on' : ''}" data-term="${no}">
+                  <b>${no ? esc(no) + '기' : '강습'}</b>${esc(range)}<br><small>${esc(termState(list))}</small>
+                </button>`;
       }).join('');
+
+      const rows = new Map();
+      groups.get(termNo).forEach((s) => {
+        if (!rows.has(s.start_time)) rows.set(s.start_time, []);
+        rows.get(s.start_time).push(s);
+      });
+      const classHtml = [...rows].sort((a, b) => a[0].localeCompare(b[0])).map(([st, list]) => {
+        const btns = list.sort((a, b) => lvOrder(a) - lvOrder(b)).map((s) => {
+          const ok = s.state === 'open' && !blocked;
+          return `<button type="button" class="rv-slot" data-id="${s.id}" ${ok ? '' : 'disabled'}>
+                    <b>${esc(s.round_label)}</b>${esc(subText(s))}
+                  </button>`;
+        }).join('');
+        return `<div class="rv-class">
+                  <div class="rv-class-time"><b>${esc(classLabel(st))}</b>${esc(st)} ~ ${esc(list[0].end_time)}</div>
+                  <div class="rv-class-btns">${btns}</div>
+                </div>`;
+      }).join('');
+
+      $('slots').innerHTML =
+        `<p class="rv-sub">① 기수 선택 (기수별 ${COURSE_LESSONS}회 강습)</p><div class="rv-terms">${termHtml}</div>` +
+        `<p class="rv-sub">② 교실 시간과 반 선택</p>${classHtml}`;
     }
 
     $('slots').addEventListener('click', (e) => {
+      const t = e.target.closest('.rv-termbtn');
+      if (t) {
+        termNo = Number(t.dataset.term);
+        slotId = null;
+        renderCourse();
+        showPick();
+        return;
+      }
       const b = e.target.closest('.rv-slot');
       if (!b || b.disabled) return;
       slotId = Number(b.dataset.id);
       document.querySelectorAll('.rv-slot').forEach((x) => x.classList.toggle('on', x === b));
+      showPick();
     });
+
+    function showPick() {
+      const s = slots.find((x) => x.id === slotId);
+      if (!s) { $('pickMsg').hidden = true; return; }
+      $('pickMsg').hidden = false;
+      $('pickMsg').textContent = prog.kind === 'course'
+        ? `✔ 선택: ${s.term_no}기 · ${classLabel(s.start_time)} (${s.start_time}~${s.end_time}) · ${s.round_label}`
+        : `✔ 선택: ${dot($('date').value)} · ${s.round_label} (${s.start_time}~${s.end_time})`;
+    }
 
     function updateSubmit() {
       $('btnSubmit').disabled = blocked;
@@ -386,7 +468,7 @@
       if (blocked) return;
       const course = prog.kind === 'course';
       const s = slots.find((x) => x.id === slotId);
-      if (!s) return alert(course ? '교실(반)을 선택해 주세요.' : '회차를 선택해 주세요.');
+      if (!s) return alert(course ? '기수와 교실(반)을 선택해 주세요.' : '회차를 선택해 주세요.');
 
       const body = {
         program_id: prog.id, slot_id: s.id,
@@ -423,6 +505,8 @@
       if (!body.agree) return alert('개인정보 수집 및 이용에 동의해 주세요.');
       if (!body.seosan_agree) return alert('서산시 관내 거주자 확인에 동의해 주세요.');
 
+      if (course && !confirm(`${s.term_no}기 · ${classLabel(s.start_time)} · ${s.round_label}\n수강생: ${body.student_name}\n\n이 반으로 신청할까요?`)) return;
+
       // ⚠️ kp-test (정식 오픈 시 이 confirm 삭제)
       if (!confirm('⚠️ 현재 예약 시스템 테스트 중입니다.\n지금 하는 예약은 실제 예약이 아니며 정식 오픈 전에 삭제됩니다.\n계속할까요?')) return;
 
@@ -436,7 +520,7 @@
       } catch (err) {
         alert(err.message);
       } finally {
-        loadSlots();   // 잔여 인원 새로고침 (버튼 상태도 함께 복구)
+        loadSlots();   // 잔여 인원 새로고침 (선택한 기수는 그대로 유지)
       }
     });
 
@@ -459,7 +543,9 @@
         ['예약번호', d.code],
         ['구분', t.location],
         [course ? '기간' : '이용일', dateText],
-        [course ? '교실' : '회차', `${t.time_slot} ${t.start_time} ~ ${t.end_time}`],
+        course
+          ? ['교실', `${t.time_slot} · ${classLabel(t.start_time)} (${t.start_time} ~ ${t.end_time})`]
+          : ['회차', `${t.time_slot} ${t.start_time} ~ ${t.end_time}`],
         course ? ['수강생', t.student_name] : ['인원', `${t.people}명`],
         [course ? '보호자' : '예약자', t.name],
       ];
