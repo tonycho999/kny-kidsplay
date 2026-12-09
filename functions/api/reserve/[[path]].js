@@ -1,5 +1,5 @@
 // functions/api/reserve/[[path]].js
-// 예약 구분·회차·운영일은 모두 D1에서 읽음 (코드에 장소/시즌 문구 없음)
+// 예약 구분·회차·운영일은 모두 D1에서 읽음
 //   GET  /api/reserve/config
 //   GET  /api/reserve/slots?program=rink&date=YYYY-MM-DD
 //   POST /api/reserve/submit
@@ -65,15 +65,15 @@ async function closedSlots(db, loc, date) {
   const set = new Set();
   try {
     const { results } = await db.prepare(
-      'SELECT closed_slots FROM daily_settings WHERE target_date=?1 AND (location=?2 OR location=?3 OR location=?4)')
-      .bind(date, loc.name, String(loc.id), loc.slug).all();
+      'SELECT closed_slots FROM daily_settings WHERE target_date=?1 AND (location=?2 OR location=?3 OR location=?4)'
+    ).bind(date, loc.name, String(loc.id), loc.slug).all();
     for (const row of results) {
       if (!row.closed_slots) continue;
       let list;
       try { list = JSON.parse(row.closed_slots); } catch { list = String(row.closed_slots).split(','); }
       [].concat(list).forEach((v) => { const s = String(v).trim(); if (s) set.add(s); });
     }
-  } catch (e) { /* daily_settings 구조 차이 대응 */ }
+  } catch (e) { /* 구조 차이 대응 */ }
   return set;
 }
 const isClosed = (set, s) =>
@@ -94,7 +94,8 @@ async function dailySlots(db, rule, loc, date, info) {
          WHERE r.slot_id=s.id AND r.date=?1 AND r.status!='cancelled'),0) AS remain
      FROM time_slots s
      WHERE s.location_id=?2 AND s.is_active=1 AND s.day_type IN ('all', ?3)
-     ORDER BY s.start_time`).bind(date, loc.id, info.type).all();
+     ORDER BY s.start_time`
+  ).bind(date, loc.id, info.type).all();
   const closed = await closedSlots(db, loc, date);
   return results
     .filter((s) => !(info.openAfter && s.start_time < info.openAfter))
@@ -110,7 +111,8 @@ async function courseSlots(db, rule, loc) {
        s.capacity - COALESCE((SELECT SUM(r.people) FROM reservations r
          WHERE r.slot_id=s.id AND r.status!='cancelled'),0) AS remain
      FROM time_slots s WHERE s.location_id=? AND s.is_active=1
-     ORDER BY s.term_no, s.start_time`).bind(loc.id).all();
+     ORDER BY s.term_no, s.start_time`
+  ).bind(loc.id).all();
   return results.map((s) => ({
     id: s.id, round_label: s.slot_name, start_time: s.start_time, end_time: s.end_time,
     capacity: s.capacity, term_no: s.term_no, term_start: s.term_start, term_end: s.term_end,
@@ -125,10 +127,11 @@ async function handleConfig(db) {
   const { results: programs } = await db.prepare(
     `SELECT slug AS id, name, kind, max_people, people_note, notice,
             address_notice_text AS address_notice, privacy_items, open_at
-     FROM locations WHERE is_active=1 ORDER BY sort, id`).all();
+     FROM locations WHERE is_active=1 ORDER BY sort, id`
+  ).all();
   const { results: days } = await db.prepare(
-    'SELECT date, day_type, open_after, memo FROM calendar_days WHERE date BETWEEN ? AND ?')
-    .bind(rule.start_date, rule.end_date).all();
+    'SELECT date, day_type, open_after, memo FROM calendar_days WHERE date BETWEEN ? AND ?'
+  ).bind(rule.start_date, rule.end_date).all();
   return json({
     rule: { start_date: rule.start_date, end_date: rule.end_date, closed_weekdays: rule.closed_weekdays },
     programs, days,
@@ -157,6 +160,7 @@ async function handleSubmit(db, request) {
   const om = notOpenMsg(loc);
   if (om) return json({ error: om }, 403);
   if (b.agree !== true) return json({ error: '개인정보 수집 및 이용에 동의해 주세요.' }, 400);
+  if (b.seosan_agree !== true) return json({ error: '서산시 관내 거주자 확인 사항에 동의해 주세요.' }, 400);
 
   const slot = await db.prepare('SELECT * FROM time_slots WHERE id=? AND location_id=? AND is_active=1')
     .bind(Number(b.slot_id) || 0, loc.id).first();
@@ -170,9 +174,15 @@ async function handleSubmit(db, request) {
 
   if (loc.kind === 'course') {
     date = slot.term_start; dateEnd = slot.term_end || slot.term_start; people = 1;
-    timeLabel = `${slot.term_no}기 ${slot.slot_name}`;
+    timeLabel = `${slot.term_no ? slot.term_no + '기 ' : ''}${slot.slot_name}`;
     const sName = clip(b.student_name, 30), sBirth = clip(b.student_birth, 10);
     if (!sName || !isDate(sBirth)) return json({ error: '수강생 이름과 생년월일을 확인해 주세요.' }, 400);
+
+    // [강습 필수 연령 제한 검증: 2014년 1월 1일 ~ 2020년 12월 31일]
+    if (sBirth < '2014-01-01' || sBirth > '2020-12-31') {
+      return json({ error: '강습 대상 연령(2014.01.01 ~ 2020.12.31 출생자)이 아닙니다.' }, 400);
+    }
+
     rec = { email: null, birth: null, address: null, sName, sBirth, sNote: clip(b.student_note, 300) || null };
   } else {
     date = clip(b.date, 10); dateEnd = date;
@@ -198,10 +208,11 @@ async function handleSubmit(db, request) {
     timeLabel = slot.slot_name;
   }
 
+  // 20분 전 마감 조건 검사
   if (Date.now() >= kst(date, slot.start_time) - (rule.book_cutoff_min || 0) * 60000)
     return json({ error: '예약이 마감된 회차입니다.' }, 409);
 
-  // 정원 검사를 INSERT 한 문장 안에서 처리
+  // 정원 예약 트랜잭션/잠금 처리
   for (let i = 0; i < 3; i++) {
     const code = makeCode();
     const token = randToken();
@@ -214,11 +225,11 @@ async function handleSubmit(db, request) {
          SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,'confirmed'
          WHERE (SELECT COALESCE(SUM(people),0) FROM reservations
                 WHERE slot_id=?4 AND date=?7 AND status!='cancelled') + ?16
-               <= (SELECT capacity FROM time_slots WHERE id=?4)`)
-        .bind(code, token, loc.id, slot.id, loc.name, timeLabel,
-              date, dateEnd, slot.start_time, slot.end_time, name, phone,
-              rec.email, rec.birth, rec.address, people, rec.sName, rec.sBirth, rec.sNote)
-        .run();
+               <= (SELECT capacity FROM time_slots WHERE id=?4)`
+      ).bind(code, token, loc.id, slot.id, loc.name, timeLabel,
+            date, dateEnd, slot.start_time, slot.end_time, name, phone,
+            rec.email, rec.birth, rec.address, people, rec.sName, rec.sBirth, rec.sNote)
+      .run();
 
       if (!r.meta.changes) return json({ error: '선택한 회차의 정원이 마감되었습니다.' }, 409);
 
@@ -243,10 +254,10 @@ async function handleSubmit(db, request) {
   return json({ error: '잠시 후 다시 시도해 주세요.' }, 500);
 }
 
-// 예약확인: 이름 + 연락처 → 이용 예정 예약
 async function handleLookup(db, request) {
   let b;
   try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
+
   const name = clip(b.name, 30);
   const phone = clip(b.phone, 20).replace(/\D/g, '');
   if (!name || !/^01\d{8,9}$/.test(phone)) return json({ error: '이름과 연락처를 확인해 주세요.' }, 400);
@@ -261,7 +272,8 @@ async function handleLookup(db, request) {
             (SELECT COUNT(*) FROM checkins c WHERE c.reservation_id = r.id) AS checkins
      FROM reservations r
      WHERE r.name=? AND r.phone=? AND r.date_end >= ?
-     ORDER BY r.date, r.start_time LIMIT 20`).bind(name, phone, todayKST()).all();
+     ORDER BY r.date, r.start_time LIMIT 20`
+  ).bind(name, phone, todayKST()).all();
 
   const now = Date.now();
   return json({
@@ -273,21 +285,21 @@ async function handleLookup(db, request) {
   });
 }
 
-// 고객 취소: 예약번호 + 이름 + 연락처 검증
 async function handleCancel(db, request) {
   let b;
   try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
   const name = clip(b.name, 30);
   const phone = clip(b.phone, 20).replace(/\D/g, '');
   const code = clip(b.code, 20).toUpperCase();
+
   if (!name || !/^01\d{8,9}$/.test(phone) || !/^KY\d{6}[A-Z0-9]{6}$/.test(code))
     return json({ error: '예약 정보를 확인해 주세요.' }, 400);
 
   const r = await db.prepare(
     `SELECT r.id, r.status, r.date, r.start_time,
             (SELECT COUNT(*) FROM checkins c WHERE c.reservation_id = r.id) AS checkins
-     FROM reservations r WHERE r.reservation_code=? AND r.name=? AND r.phone=?`)
-    .bind(code, name, phone).first();
+     FROM reservations r WHERE r.reservation_code=? AND r.name=? AND r.phone=?`
+  ).bind(code, name, phone).first();
   if (!r) return json({ error: '예약을 찾을 수 없습니다.' }, 404);
   if (r.status === 'cancelled') return json({ error: '이미 취소된 예약입니다.' }, 409);
   if (r.checkins) return json({ error: '입장 기록이 있는 예약은 온라인으로 취소할 수 없습니다. 고객센터로 문의해 주세요.' }, 409);
@@ -301,7 +313,8 @@ async function handleCancel(db, request) {
     `UPDATE reservations
      SET status='cancelled', cancelled_at=strftime('%Y-%m-%dT%H:%M:%SZ','now'),
          cancelled_by='customer', cancel_reason='고객 취소'
-     WHERE id=? AND status!='cancelled'`).bind(r.id).run();
+     WHERE id=? AND status!='cancelled'`
+  ).bind(r.id).run();
   if (!res.meta.changes) return json({ error: '이미 취소된 예약입니다.' }, 409);
   return json({ ok: true });
 }
