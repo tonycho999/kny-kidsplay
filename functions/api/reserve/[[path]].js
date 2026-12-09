@@ -1,17 +1,19 @@
 // functions/api/reserve/[[path]].js
-// 예약 구분·회차·운영일은 모두 D1에서 읽음
 //   GET  /api/reserve/config
 //   GET  /api/reserve/slots?program=rink&date=YYYY-MM-DD
-//   POST /api/reserve/submit
-//   POST /api/reserve/lookup   { name, phone }
-//   POST /api/reserve/cancel   { code, name, phone }
+//   POST /api/reserve/submit        → 유료면 pending + KCP 결제 정보 반환
+//   POST /api/reserve/pay/approve   { code, enc_data, enc_info, tran_cd }
+//   POST /api/reserve/lookup        { name, phone }
+//   POST /api/reserve/cancel        { code, name, phone }
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), {
   status: s,
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
 });
 
-// ---------- 시간 (표시·운영일은 KST, 비교는 절대시간) ----------
+const HOLD_MIN = 15;   // 결제 대기 중 자리 확보 시간(분)
+
+// ---------- 시간 ----------
 const kst = (date, time) => new Date(`${date}T${time}:00+09:00`).getTime();
 const dow = (date) => new Date(`${date}T00:00:00Z`).getUTCDay();
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(Date.parse(s));
@@ -19,8 +21,9 @@ const todayKST = () => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(new Date());
 const clip = (v, n = 100) => String(v ?? '').trim().slice(0, n);
+const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-// ---------- 랜덤 값 (Math.random 사용 금지) ----------
+// ---------- 랜덤 값 ----------
 function randToken() {
   const b = crypto.getRandomValues(new Uint8Array(24));
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -31,7 +34,12 @@ function makeCode() {
   return 'KY' + ymd + Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => A[x % A.length]).join('');
 }
 
-// ---------- DB 조회 ----------
+// ---------- KCP ----------
+const kcpLive = (env) => String(env.KCP_MODE || 'test').toLowerCase() === 'live';
+const kcpApi = (env) => (kcpLive(env) ? 'https://spl.kcp.co.kr' : 'https://stg-spl.kcp.co.kr');
+const payEnabled = (env) => !!env.KCP_SITE_CD;
+
+// ---------- DB ----------
 const getRule = (db) =>
   db.prepare('SELECT * FROM reservation_rules WHERE is_active=1 ORDER BY id DESC LIMIT 1').first();
 const getLoc = (db, slug) =>
@@ -60,7 +68,6 @@ async function dayInfo(db, rule, date) {
   return { open: true, type, openAfter: ov ? ov.open_after : null, memo: ov ? (ov.memo || '') : '' };
 }
 
-// 관리자 [팝업 및 우천 관리]에서 막은 회차
 async function closedSlots(db, loc, date) {
   const set = new Set();
   try {
@@ -86,16 +93,17 @@ function slotState(s, date, rule, closed) {
   return 'open';
 }
 
-// ---------- 회차 목록 ----------
+// 정원에 포함되는 예약: 확정 + 결제 대기 중(만료 전)
 async function dailySlots(db, rule, loc, date, info) {
   const { results } = await db.prepare(
     `SELECT s.id, s.slot_name, s.start_time, s.end_time, s.capacity,
        s.capacity - COALESCE((SELECT SUM(r.people) FROM reservations r
-         WHERE r.slot_id=s.id AND r.date=?1 AND r.status!='cancelled'),0) AS remain
+         WHERE r.slot_id=s.id AND r.date=?1
+           AND (r.status='confirmed' OR (r.status='pending' AND r.pay_expires_at > ?4))),0) AS remain
      FROM time_slots s
      WHERE s.location_id=?2 AND s.is_active=1 AND s.day_type IN ('all', ?3)
      ORDER BY s.start_time`
-  ).bind(date, loc.id, info.type).all();
+  ).bind(date, loc.id, info.type, Date.now()).all();
   const closed = await closedSlots(db, loc, date);
   return results
     .filter((s) => !(info.openAfter && s.start_time < info.openAfter))
@@ -109,10 +117,11 @@ async function courseSlots(db, rule, loc) {
   const { results } = await db.prepare(
     `SELECT s.id, s.slot_name, s.start_time, s.end_time, s.capacity, s.term_no, s.term_start, s.term_end,
        s.capacity - COALESCE((SELECT SUM(r.people) FROM reservations r
-         WHERE r.slot_id=s.id AND r.status!='cancelled'),0) AS remain
-     FROM time_slots s WHERE s.location_id=? AND s.is_active=1
+         WHERE r.slot_id=s.id
+           AND (r.status='confirmed' OR (r.status='pending' AND r.pay_expires_at > ?2))),0) AS remain
+     FROM time_slots s WHERE s.location_id=?1 AND s.is_active=1
      ORDER BY s.term_no, s.start_time`
-  ).bind(loc.id).all();
+  ).bind(loc.id, Date.now()).all();
   return results.map((s) => ({
     id: s.id, round_label: s.slot_name, start_time: s.start_time, end_time: s.end_time,
     capacity: s.capacity, term_no: s.term_no, term_start: s.term_start, term_end: s.term_end,
@@ -120,13 +129,19 @@ async function courseSlots(db, rule, loc) {
   }));
 }
 
+const ticketOf = (r) => ({
+  location: r.location, time_slot: r.time_slot, date: r.date, date_end: r.date_end,
+  start_time: r.start_time, end_time: r.end_time, people: r.people, name: r.name,
+  student_name: r.student_name, amount: r.amount || 0,
+});
+
 // ---------- 핸들러 ----------
-async function handleConfig(db) {
+async function handleConfig(db, env) {
   const rule = await getRule(db);
   if (!rule) return json({ error: '운영 설정이 없습니다.' }, 404);
   const { results: programs } = await db.prepare(
     `SELECT slug AS id, name, kind, max_people, people_note, notice,
-            address_notice_text AS address_notice, privacy_items, open_at
+            address_notice_text AS address_notice, privacy_items, open_at, price
      FROM locations WHERE is_active=1 ORDER BY sort, id`
   ).all();
   const { results: days } = await db.prepare(
@@ -135,6 +150,7 @@ async function handleConfig(db) {
   return json({
     rule: { start_date: rule.start_date, end_date: rule.end_date, closed_weekdays: rule.closed_weekdays },
     programs, days,
+    pay: { enabled: payEnabled(env), mode: kcpLive(env) ? 'live' : 'test' },
   });
 }
 
@@ -150,7 +166,7 @@ async function handleSlots(db, url) {
   return json({ slots: await dailySlots(db, rule, loc, date, info), memo: info.memo, closedMsg: notOpenMsg(loc) });
 }
 
-async function handleSubmit(db, request) {
+async function handleSubmit(db, env, request) {
   let b;
   try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
 
@@ -177,13 +193,9 @@ async function handleSubmit(db, request) {
     timeLabel = `${slot.term_no ? slot.term_no + '기 ' : ''}${slot.slot_name}`;
     const sName = clip(b.student_name, 30), sBirth = clip(b.student_birth, 10);
     if (!sName || !isDate(sBirth)) return json({ error: '수강생 이름과 생년월일을 확인해 주세요.' }, 400);
-
-    // [강습 필수 연령 제한 검증: 2014년 1월 1일 ~ 2020년 12월 31일]
-    if (sBirth < '2014-01-01' || sBirth > '2020-12-31') {
+    if (sBirth < '2014-01-01' || sBirth > '2020-12-31')
       return json({ error: '강습 대상 연령(2014.01.01 ~ 2020.12.31 출생자)이 아닙니다.' }, 400);
-    }
-
-    rec = { email: null, birth: null, address: null, sName, sBirth, sNote: clip(b.student_note, 300) || null };
+    rec = { email: clip(b.email, 100) || null, birth: null, address: null, sName, sBirth, sNote: clip(b.student_note, 300) || null };
   } else {
     date = clip(b.date, 10); dateEnd = date;
     const info = await dayInfo(db, rule, date);
@@ -208,11 +220,25 @@ async function handleSubmit(db, request) {
     timeLabel = slot.slot_name;
   }
 
-  // 20분 전 마감 조건 검사
   if (Date.now() >= kst(date, slot.start_time) - (rule.book_cutoff_min || 0) * 60000)
     return json({ error: '예약이 마감된 회차입니다.' }, 409);
 
-  // 정원 예약 트랜잭션/잠금 처리
+  // 요금 (강습은 1건 요금, 일반은 1인 요금 × 인원)
+  const price = Number(loc.price) || 0;
+  const amount = loc.kind === 'course' ? price : price * people;
+  const paid = amount > 0;
+  if (paid && !payEnabled(env)) return json({ error: '결제 준비 중입니다. 잠시 후 다시 시도해 주세요.' }, 503);
+
+  // 같은 사람이 결제하지 않고 남긴 결제대기 예약은 정리 (다시 시도할 수 있게)
+  await db.prepare(
+    `UPDATE reservations SET status='cancelled', cancelled_at=?, cancelled_by='system', cancel_reason='결제 미완료'
+     WHERE slot_id=? AND date=? AND phone=? AND status='pending' AND COALESCE(student_name,'')=?`
+  ).bind(nowIso(), slot.id, date, phone, rec.sName || '').run();
+
+  const now = Date.now();
+  const status = paid ? 'pending' : 'confirmed';
+  const expires = paid ? now + HOLD_MIN * 60000 : null;
+
   for (let i = 0; i < 3; i++) {
     const code = makeCode();
     const token = randToken();
@@ -221,26 +247,40 @@ async function handleSubmit(db, request) {
         `INSERT INTO reservations
            (reservation_code, qr_token, location_id, slot_id, location, time_slot,
             date, date_end, start_time, end_time, name, phone, email, birthdate, address,
-            people, student_name, student_birth, student_note, status)
-         SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,'confirmed'
+            people, student_name, student_birth, student_note, status, amount, pay_expires_at)
+         SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22
          WHERE (SELECT COALESCE(SUM(people),0) FROM reservations
-                WHERE slot_id=?4 AND date=?7 AND status!='cancelled') + ?16
+                WHERE slot_id=?4 AND date=?7
+                  AND (status='confirmed' OR (status='pending' AND pay_expires_at > ?23))) + ?16
                <= (SELECT capacity FROM time_slots WHERE id=?4)`
       ).bind(code, token, loc.id, slot.id, loc.name, timeLabel,
-            date, dateEnd, slot.start_time, slot.end_time, name, phone,
-            rec.email, rec.birth, rec.address, people, rec.sName, rec.sBirth, rec.sNote)
-      .run();
+             date, dateEnd, slot.start_time, slot.end_time, name, phone,
+             rec.email, rec.birth, rec.address, people, rec.sName, rec.sBirth, rec.sNote,
+             status, amount, expires, now).run();
 
       if (!r.meta.changes) return json({ error: '선택한 회차의 정원이 마감되었습니다.' }, 409);
 
+      const ticket = {
+        location: loc.name, time_slot: timeLabel, date, date_end: dateEnd,
+        start_time: slot.start_time, end_time: slot.end_time,
+        people, name, student_name: rec.sName, amount,
+      };
+
+      if (!paid) return json({ ok: true, code, qr_token: token, ticket });
+
       return json({
-        ok: true,
-        code,
-        qr_token: token,
-        ticket: {
-          location: loc.name, time_slot: timeLabel,
-          date, date_end: dateEnd, start_time: slot.start_time, end_time: slot.end_time,
-          people, name, student_name: rec.sName,
+        ok: true, code,
+        pay: {
+          mode: kcpLive(env) ? 'live' : 'test',
+          site_cd: env.KCP_SITE_CD,
+          site_name: env.KCP_SITE_NAME || 'KNY KIDSPLAY',
+          ordr_idxx: code,
+          good_name: clip(`${loc.name} ${timeLabel}`, 40),
+          good_mny: String(amount),
+          buyr_name: name,
+          buyr_tel2: phone,
+          buyr_mail: rec.email || '',
+          hold_min: HOLD_MIN,
         },
       });
     } catch (e) {
@@ -254,10 +294,70 @@ async function handleSubmit(db, request) {
   return json({ error: '잠시 후 다시 시도해 주세요.' }, 500);
 }
 
+// KCP 결제 승인 → 예약 확정
+async function handleApprove(db, env, request) {
+  let b;
+  try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
+  const code = clip(b.code, 20).toUpperCase();
+  if (!/^KY\d{6}[A-Z0-9]{6}$/.test(code) || !b.enc_data || !b.enc_info || !b.tran_cd)
+    return json({ error: '결제 정보가 올바르지 않습니다.' }, 400);
+
+  const r = await db.prepare('SELECT * FROM reservations WHERE reservation_code=?').bind(code).first();
+  if (!r) return json({ error: '예약을 찾을 수 없습니다.' }, 404);
+  if (r.status === 'confirmed') return json({ ok: true, code, qr_token: r.qr_token, ticket: ticketOf(r) });
+  if (!(r.status === 'pending' || (r.status === 'cancelled' && r.cancelled_by === 'system')))
+    return json({ error: '결제할 수 없는 예약입니다.' }, 409);
+  if (!env.KCP_SITE_CD || !env.KCP_CERT_INFO)
+    return json({ error: '결제 승인 설정이 완료되지 않았습니다. 고객센터로 문의해 주세요.' }, 500);
+
+  let k = null;
+  try {
+    const resp = await fetch(`${kcpApi(env)}/gw/enc/v1/payment`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({
+        tran_cd: String(b.tran_cd),
+        site_cd: env.KCP_SITE_CD,
+        kcp_cert_info: env.KCP_CERT_INFO,
+        enc_data: String(b.enc_data),
+        enc_info: String(b.enc_info),
+        ordr_mony: String(r.amount),
+        pay_type: 'PACA',
+        ordr_no: code,
+      }),
+    });
+    k = await resp.json();
+  } catch (e) {
+    console.error('kcp approve fetch error', e);
+    return json({ error: '결제 승인 서버에 연결하지 못했습니다. 잠시 후 예약조회에서 상태를 확인해 주세요.' }, 502);
+  }
+
+  if (!k || k.res_cd !== '0000') {
+    console.error('kcp approve fail', code, k && k.res_cd, k && k.res_msg);
+    return json({ error: `결제가 승인되지 않았습니다. [${(k && k.res_cd) || '-'}] ${(k && k.res_msg) || ''}` }, 402);
+  }
+  if (Number(k.amount) !== Number(r.amount)) {
+    console.error('kcp amount mismatch', code, k.tno, k.amount, r.amount);
+    return json({ error: `결제 금액이 맞지 않습니다. 고객센터로 문의해 주세요. (거래번호 ${k.tno})` }, 409);
+  }
+
+  try {
+    await db.prepare(
+      `UPDATE reservations
+       SET status='confirmed', pay_tno=?, pay_method='card', paid_at=?,
+           cancelled_at=NULL, cancelled_by=NULL, cancel_reason=NULL
+       WHERE id=? AND status!='confirmed'`
+    ).bind(String(k.tno || ''), nowIso(), r.id).run();
+  } catch (e) {
+    console.error('confirm after pay error', code, k.tno, e);
+    return json({ error: `결제는 완료되었지만 예약 확정 중 문제가 생겼습니다. 고객센터로 문의해 주세요. (거래번호 ${k.tno})` }, 500);
+  }
+  return json({ ok: true, code, qr_token: r.qr_token, ticket: ticketOf(r) });
+}
+
 async function handleLookup(db, request) {
   let b;
   try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
-
   const name = clip(b.name, 30);
   const phone = clip(b.phone, 20).replace(/\D/g, '');
   if (!name || !/^01\d{8,9}$/.test(phone)) return json({ error: '이름과 연락처를 확인해 주세요.' }, 400);
@@ -272,8 +372,10 @@ async function handleLookup(db, request) {
             (SELECT COUNT(*) FROM checkins c WHERE c.reservation_id = r.id) AS checkins
      FROM reservations r
      WHERE r.name=? AND r.phone=? AND r.date_end >= ?
+       AND NOT (r.status='pending' AND COALESCE(r.pay_expires_at,0) <= ?)
+       AND NOT (r.status='cancelled' AND r.cancelled_by='system')
      ORDER BY r.date, r.start_time LIMIT 20`
-  ).bind(name, phone, todayKST()).all();
+  ).bind(name, phone, todayKST(), Date.now()).all();
 
   const now = Date.now();
   return json({
@@ -291,7 +393,6 @@ async function handleCancel(db, request) {
   const name = clip(b.name, 30);
   const phone = clip(b.phone, 20).replace(/\D/g, '');
   const code = clip(b.code, 20).toUpperCase();
-
   if (!name || !/^01\d{8,9}$/.test(phone) || !/^KY\d{6}[A-Z0-9]{6}$/.test(code))
     return json({ error: '예약 정보를 확인해 주세요.' }, 400);
 
@@ -311,10 +412,9 @@ async function handleCancel(db, request) {
 
   const res = await db.prepare(
     `UPDATE reservations
-     SET status='cancelled', cancelled_at=strftime('%Y-%m-%dT%H:%M:%SZ','now'),
-         cancelled_by='customer', cancel_reason='고객 취소'
+     SET status='cancelled', cancelled_at=?, cancelled_by='customer', cancel_reason='고객 취소'
      WHERE id=? AND status!='cancelled'`
-  ).bind(r.id).run();
+  ).bind(nowIso(), r.id).run();
   if (!res.meta.changes) return json({ error: '이미 취소된 예약입니다.' }, 409);
   return json({ ok: true });
 }
@@ -326,11 +426,12 @@ export async function onRequest({ request, env, params }) {
   const url = new URL(request.url);
   const path = [].concat(params.path || []).join('/');
   try {
-    if (request.method === 'GET'  && path === 'config') return await handleConfig(db);
-    if (request.method === 'GET'  && path === 'slots')  return await handleSlots(db, url);
-    if (request.method === 'POST' && path === 'submit') return await handleSubmit(db, request);
-    if (request.method === 'POST' && path === 'lookup') return await handleLookup(db, request);
-    if (request.method === 'POST' && path === 'cancel') return await handleCancel(db, request);
+    if (request.method === 'GET'  && path === 'config')      return await handleConfig(db, env);
+    if (request.method === 'GET'  && path === 'slots')       return await handleSlots(db, url);
+    if (request.method === 'POST' && path === 'submit')      return await handleSubmit(db, env, request);
+    if (request.method === 'POST' && path === 'pay/approve') return await handleApprove(db, env, request);
+    if (request.method === 'POST' && path === 'lookup')      return await handleLookup(db, request);
+    if (request.method === 'POST' && path === 'cancel')      return await handleCancel(db, request);
     return json({ error: 'Not found' }, 404);
   } catch (e) {
     console.error('reserve api error', e);
