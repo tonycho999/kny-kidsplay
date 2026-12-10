@@ -1,12 +1,18 @@
 // functions/api/reserve/[[path]].js
 //   GET  /api/reserve/config
-//   GET  /api/reserve/slots?program=rink&date=YYYY-MM-DD
+//   GET  /api/reserve/slots?program=rink&date=YYYY-MM-DD   (강습·시즌권은 date 없이)
 //   POST /api/reserve/submit        { ..., device: 'pc'|'mobile' } → 유료면 pending + 결제 정보
 //   POST /api/reserve/pay/approve   PC 결제창 결과 { code, enc_data, enc_info, tran_cd }
 //   POST /api/reserve/pay/return    모바일 결제 후 KCP가 돌려보내는 주소 (form POST)
 //   POST /api/reserve/ticket        { code, token } → 결제 완료 후 예약증
 //   POST /api/reserve/lookup        { name, phone }
 //   POST /api/reserve/cancel        { code, name, phone }
+//
+// locations.kind
+//   daily  : 아이스링크·튜브 (날짜 + 회차)
+//   course : 강습 (기수 + 교실·반)
+//   pass   : 일일 자유이용권 (날짜만, 운영 종료 전까지 판매)
+//   season : 시즌 이용권 (운영기간 전체, 기간 중 매일 1회 입장)
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), {
   status: s,
@@ -14,6 +20,7 @@ const json = (d, s = 200) => new Response(JSON.stringify(d), {
 });
 
 const HOLD_MIN = 15;                              // 결제 대기 중 자리 확보 시간(분)
+const PASS_CUTOFF_MIN = 60;                       // 자유이용권·시즌권: 운영 종료 몇 분 전까지 판매
 const CODE_RE = /^KY\d{6}[A-Z0-9]{6}$/;
 
 // ---------- 시간 ----------
@@ -25,6 +32,7 @@ const todayKST = () => new Intl.DateTimeFormat('en-CA', {
 }).format(new Date());
 const clip = (v, n = 100) => String(v ?? '').trim().slice(0, n);
 const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+const isPassKind = (k) => k === 'pass' || k === 'season';
 
 // ---------- 랜덤 값 ----------
 function randToken() {
@@ -176,9 +184,13 @@ async function closedSlots(db, loc, date) {
 const isClosed = (set, s) =>
   set.has('all') || set.has('전체') || set.has(s.slot_name) || set.has(String(s.id)) || set.has(s.start_time);
 
-function slotState(s, date, rule, closed) {
+// 판매 마감: 일반·강습은 시작 N분 전, 자유이용권·시즌권은 종료 60분 전
+function slotState(s, date, rule, closed, kind) {
   if (closed && isClosed(closed, s)) return 'closed';
-  if (Date.now() >= kst(date, s.start_time) - (rule.book_cutoff_min || 0) * 60000) return 'past';
+  const lim = isPassKind(kind)
+    ? kst(date, s.end_time) - PASS_CUTOFF_MIN * 60000
+    : kst(date, s.start_time) - (rule.book_cutoff_min || 0) * 60000;
+  if (Date.now() >= lim) return 'past';
   if (s.remain <= 0) return 'full';
   return 'open';
 }
@@ -199,7 +211,7 @@ async function dailySlots(db, rule, loc, date, info) {
     .filter((s) => !(info.openAfter && s.start_time < info.openAfter))
     .map((s) => ({
       id: s.id, round_label: s.slot_name, start_time: s.start_time, end_time: s.end_time,
-      capacity: s.capacity, remain: Math.max(0, s.remain), state: slotState(s, date, rule, closed),
+      capacity: s.capacity, remain: Math.max(0, s.remain), state: slotState(s, date, rule, closed, loc.kind),
     }));
 }
 
@@ -215,7 +227,24 @@ async function courseSlots(db, rule, loc) {
   return results.map((s) => ({
     id: s.id, round_label: s.slot_name, start_time: s.start_time, end_time: s.end_time,
     capacity: s.capacity, term_no: s.term_no, term_start: s.term_start, term_end: s.term_end,
-    remain: Math.max(0, s.remain), state: slotState(s, s.term_start, rule, null),
+    remain: Math.max(0, s.remain), state: slotState(s, s.term_start, rule, null, 'course'),
+  }));
+}
+
+// 시즌 이용권: 시즌 전체 판매 한도 (시즌 마지막 날 종료 60분 전까지 판매)
+async function seasonSlots(db, rule, loc) {
+  const { results } = await db.prepare(
+    `SELECT s.id, s.slot_name, s.start_time, s.end_time, s.capacity,
+       s.capacity - COALESCE((SELECT SUM(r.people) FROM reservations r
+         WHERE r.slot_id=s.id
+           AND (r.status='confirmed' OR (r.status='pending' AND r.pay_expires_at > ?2))),0) AS remain
+     FROM time_slots s WHERE s.location_id=?1 AND s.is_active=1
+     ORDER BY s.start_time`
+  ).bind(loc.id, Date.now()).all();
+  return results.map((s) => ({
+    id: s.id, round_label: s.slot_name, start_time: s.start_time, end_time: s.end_time,
+    capacity: s.capacity, remain: Math.max(0, s.remain),
+    state: slotState(s, rule.end_date, rule, null, 'season'),
   }));
 }
 
@@ -250,6 +279,8 @@ async function handleSlots(db, url) {
   if (!rule || !loc) return json({ error: '예약 항목을 찾을 수 없습니다.' }, 404);
   if (loc.kind === 'course')
     return json({ slots: await courseSlots(db, rule, loc), closedMsg: notOpenMsg(loc) });
+  if (loc.kind === 'season')
+    return json({ slots: await seasonSlots(db, rule, loc), closedMsg: notOpenMsg(loc) });
   const date = url.searchParams.get('date');
   const info = await dayInfo(db, rule, date);
   if (!info.open) return json({ slots: [], reason: info.reason });
@@ -287,20 +318,24 @@ async function handleSubmit(db, env, request, url) {
       return json({ error: '강습 대상 연령(2014.01.01 ~ 2020.12.31 출생자)이 아닙니다.' }, 400);
     rec = { email: clip(b.email, 100) || null, birth: null, address: null, sName, sBirth, sNote: clip(b.student_note, 300) || null };
   } else {
-    date = clip(b.date, 10); dateEnd = date;
-    const info = await dayInfo(db, rule, date);
-    if (!info.open) return json({ error: info.reason }, 400);
-    if (!['all', info.type].includes(slot.day_type) || (info.openAfter && slot.start_time < info.openAfter))
-      return json({ error: '선택한 날짜에 운영하지 않는 회차입니다.' }, 400);
-    if (isClosed(await closedSlots(db, loc, date), slot))
-      return json({ error: '운영이 중단된 회차입니다.' }, 409);
+    if (loc.kind === 'season') {
+      date = rule.start_date; dateEnd = rule.end_date;
+    } else {
+      date = clip(b.date, 10); dateEnd = date;
+      const info = await dayInfo(db, rule, date);
+      if (!info.open) return json({ error: info.reason }, 400);
+      if (!['all', info.type].includes(slot.day_type) || (info.openAfter && slot.start_time < info.openAfter))
+        return json({ error: '선택한 날짜에 운영하지 않는 회차입니다.' }, 400);
+      if (isClosed(await closedSlots(db, loc, date), slot))
+        return json({ error: '운영이 중단된 회차입니다.' }, 409);
+    }
 
     people = Number(b.people);
     if (!Number.isInteger(people) || people < 1 || people > loc.max_people)
       return json({ error: `인원은 1~${loc.max_people}명까지 가능합니다.` }, 400);
 
     const email = clip(b.email, 100), birth = clip(b.birth, 10), a1 = clip(b.address1, 200);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !isDate(birth) || !a1)
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !isDate(birth) || birth > todayKST() || !a1)
       return json({ error: '이메일, 생년월일, 주소를 확인해 주세요.' }, 400);
     const pc = clip(b.postcode, 10);
     rec = {
@@ -310,10 +345,13 @@ async function handleSubmit(db, env, request, url) {
     timeLabel = slot.slot_name;
   }
 
-  if (Date.now() >= kst(date, slot.start_time) - (rule.book_cutoff_min || 0) * 60000)
-    return json({ error: '예약이 마감된 회차입니다.' }, 409);
+  // 판매 마감 검사
+  const limit = isPassKind(loc.kind)
+    ? kst(dateEnd, slot.end_time) - PASS_CUTOFF_MIN * 60000
+    : kst(date, slot.start_time) - (rule.book_cutoff_min || 0) * 60000;
+  if (Date.now() >= limit) return json({ error: '예약이 마감되었습니다.' }, 409);
 
-  // 요금 (강습은 1건 요금, 일반은 1인 요금 × 인원)
+  // 요금 (강습은 1건 요금, 나머지는 1인 요금 × 인원)
   const price = Number(loc.price) || 0;
   const amount = loc.kind === 'course' ? price : price * people;
   const paid = amount > 0;
@@ -350,7 +388,7 @@ async function handleSubmit(db, env, request, url) {
              date, dateEnd, slot.start_time, slot.end_time, name, phone,
              rec.email, rec.birth, rec.address, people, rec.sName, rec.sBirth, rec.sNote,
              status, amount, expires, now).run();
-      if (!r.meta.changes) return json({ error: '선택한 회차의 정원이 마감되었습니다.' }, 409);
+      if (!r.meta.changes) return json({ error: '선택한 항목의 정원이 마감되었습니다.' }, 409);
       created = { code, token };
     } catch (e) {
       const m = String(e && e.message || e);
