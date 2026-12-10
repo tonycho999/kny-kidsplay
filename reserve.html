@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>온라인 예약</title>
-<link rel="stylesheet" href="css/style.css?v=20261210">
+<link rel="stylesheet" href="css/style.css?v=20261210p">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
 <style>
@@ -166,7 +166,7 @@
 
   <div id="footer-placeholder"></div>
 
-  <!-- KCP 결제 폼 (값은 스크립트가 채움) -->
+  <!-- KCP PC 결제 폼 (값은 스크립트가 채움) -->
   <form name="order_info" id="order_info" method="post" onsubmit="return false;">
     <input type="hidden" name="site_cd" value="">
     <input type="hidden" name="site_name" value="">
@@ -187,6 +187,28 @@
     <input type="hidden" name="ret_pay_method" value="">
     <input type="hidden" name="tran_cd" value="">
     <input type="hidden" name="use_pay_method" value="">
+  </form>
+
+  <!-- KCP 모바일 결제 폼 (KCP 결제 페이지로 이동) -->
+  <form name="order_mobile" id="order_mobile" method="post" accept-charset="UTF-8">
+    <input type="hidden" name="site_cd" value="">
+    <input type="hidden" name="shop_name" value="">
+    <input type="hidden" name="pay_method" value="CARD">
+    <input type="hidden" name="ActionResult" value="card">
+    <input type="hidden" name="currency" value="410">
+    <input type="hidden" name="quotaopt" value="12">
+    <input type="hidden" name="ordr_idxx" value="">
+    <input type="hidden" name="good_name" value="">
+    <input type="hidden" name="good_mny" value="">
+    <input type="hidden" name="buyr_name" value="">
+    <input type="hidden" name="buyr_tel2" value="">
+    <input type="hidden" name="buyr_mail" value="">
+    <input type="hidden" name="approval_key" value="">
+    <input type="hidden" name="traceNo" value="">
+    <input type="hidden" name="PayUrl" value="">
+    <input type="hidden" name="Ret_URL" value="">
+    <input type="hidden" name="encoding_trans" value="UTF-8">
+    <input type="hidden" name="param_opt_1" value="">
   </form>
 
   <div class="rv-modal" id="modal" hidden>
@@ -222,16 +244,20 @@
     'use strict';
     const API = '/api/reserve';
     const QR_PREFIX = 'KNY1:';
+    // ▼ 운영 값 (API와 같게 유지)
     const AGE_MIN = '2014-01-01';
     const AGE_MAX = '2020-12-31';
-    const CUTOFF_MIN = 20;
+    const CUTOFF_MIN = 20;          // 일반·강습: 시작 몇 분 전 마감
+    const PASS_CUTOFF_MIN = 60;     // 자유이용권·시즌권: 종료 몇 분 전 마감
     const SEOSAN_ADDRESS_CHECK = true;
     const COURSE_LESSONS = 4;
     const KCP_JS = {
       test: 'https://testspay.kcp.co.kr/plugin/kcp_spay_hub.js',
       live: 'https://spay.kcp.co.kr/plugin/kcp_spay_hub.js',
     };
-    const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    // iPadOS는 PC처럼 보이므로 터치 지원 여부로 같이 판단
+    const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+      (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -247,6 +273,9 @@
       return `${h > 12 ? h - 12 : h}시${m ? m + '분' : ''} 교실`;
     };
     const lvOrder = (s) => (String(s.round_label).includes('초급') ? 0 : String(s.round_label).includes('중급') ? 1 : 2);
+    const isSeason = () => prog && prog.kind === 'season';
+    const isPass = () => prog && prog.kind === 'pass';
+    const noDate = () => prog && (prog.kind === 'course' || prog.kind === 'season');
 
     let cfg = null, prog = null, slots = [], slotId = null, blocked = false, termNo = null;
     let paying = false, payCode = null;
@@ -278,12 +307,30 @@
       try { cfg = await api('config'); }
       catch (e) { $('loading').textContent = e.message; return; }
       if (!cfg.programs || !cfg.programs.length) { $('loading').textContent = '현재 예약할 수 있는 항목이 없습니다.'; return; }
-      if (cfg.pay && cfg.pay.enabled) loadKcp(cfg.pay.mode).catch(() => {});
+      if (cfg.pay && cfg.pay.enabled && !IS_MOBILE) loadKcp(cfg.pay.mode).catch(() => {});
       $('loading').hidden = true;
       $('tabs').innerHTML = cfg.programs.map((p) =>
         `<button type="button" class="rv-tab" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('');
       const want = new URLSearchParams(location.search).get('program');
       select(cfg.programs.some((p) => p.id === want) ? want : cfg.programs[0].id);
+      readPayResult();
+    }
+
+    // 모바일 결제 후 돌아왔을 때 (#pay=ok&c=..&t=.. / #pay=cancel / #pay=fail&m=..)
+    function readPayResult() {
+      const h = new URLSearchParams(location.hash.slice(1));
+      const st = h.get('pay');
+      if (!st) return;
+      history.replaceState(null, '', location.pathname + location.search);
+      if (st === 'ok') {
+        api('ticket', { code: h.get('c'), token: h.get('t') })
+          .then(showTicket)
+          .catch((e) => alert(`결제는 완료되었습니다.\n${e.message}`));
+      } else if (st === 'cancel') {
+        alert('결제를 취소했습니다. 다시 신청할 수 있습니다.');
+      } else {
+        alert(`결제가 완료되지 않았습니다.\n${h.get('m') || ''}`);
+      }
     }
 
     $('tabs').addEventListener('click', (e) => {
@@ -291,22 +338,34 @@
       if (b && !paying) select(b.dataset.id);
     });
 
+    // ---------- 탭 선택 ----------
     function select(id) {
       prog = cfg.programs.find((p) => p.id === id);
       termNo = null;
       document.querySelectorAll('.rv-tab').forEach((b) => b.classList.toggle('on', b.dataset.id === id));
       $('app').hidden = false;
       const course = prog.kind === 'course';
+      const R = cfg.rule;
 
-      $('ageBox').hidden = !course;
+      // 상단 안내 박스 (강습 / 자유이용권 / 시즌권)
+      let box = '';
       if (course) {
-        $('ageBox').innerHTML =
-          `🎓 <b>접수 대상: ${dot(AGE_MIN)} ~ ${dot(AGE_MAX)} 출생자</b><br>` +
-          `📍 <b>서산시 관내 거주자</b>만 접수할 수 있습니다.<br>` +
-          `📅 기수별 ${COURSE_LESSONS}회 강습 (1회 50분) · 교실 시간마다 초급반 / 중급반 운영<br>` +
-          `⛸️ 중급반은 초보자 신청 불가 (양발 밀고 팔 젓기 주행 가능자만)<br>` +
-          `수강생 1명당 1건씩 신청해 주세요. 반 정원이 차면 접수가 끝납니다.`;
+        box = `🎓 <b>접수 대상: ${dot(AGE_MIN)} ~ ${dot(AGE_MAX)} 출생자</b><br>` +
+              `📍 <b>서산시 관내 거주자</b>만 접수할 수 있습니다.<br>` +
+              `📅 기수별 ${COURSE_LESSONS}회 강습 (1회 50분) · 교실 시간마다 초급반 / 중급반 운영<br>` +
+              `⛸️ 중급반은 초보자 신청 불가 (양발 밀고 팔 젓기 주행 가능자만)<br>` +
+              `수강생 1명당 1건씩 신청해 주세요. 반 정원이 차면 접수가 끝납니다.`;
+      } else if (isSeason()) {
+        box = `🎫 <b>시즌 이용권: ${dot(R.start_date)} ~ ${dot(R.end_date)}</b><br>` +
+              `운영기간 중 <b>매일 1회</b> 입장할 수 있습니다. (휴장일 제외)<br>` +
+              `1인 1매이며, 입장할 때 <b>신분증으로 본인 확인</b>을 할 수 있습니다.`;
+      } else if (isPass()) {
+        box = `🎟️ <b>일일 자유이용권</b>: 선택한 날 운영시간 동안 이용할 수 있습니다.<br>` +
+              `입장은 <b>하루 1회</b>입니다.`;
       }
+      $('ageBox').hidden = !box;
+      $('ageBox').innerHTML = box;
+
       $('noticeBox').hidden = !prog.notice;
       $('noticeText').textContent = prog.notice || '';
       $('privacyText').textContent = prog.privacy_items ||
@@ -314,12 +373,14 @@
       $('addrNotice').textContent = prog.address_notice || '';
 
       $('stepSlotTitle').textContent = course ? '1. 기수와 교실(반) 선택'
-        : prog.kind === 'season' ? '1. 시즌 이용권 선택'
-        : prog.kind === 'pass' ? '1. 이용일 선택' : '1. 날짜와 회차 선택';
-      $('cutoffNote').textContent = course
-        ? `※ 각 기수의 첫 수업 시작 ${CUTOFF_MIN}분 전에 접수가 마감됩니다.`
+        : isSeason() ? '1. 시즌 이용권 선택'
+        : isPass() ? '1. 이용일 선택' : '1. 날짜와 회차 선택';
+      $('cutoffNote').textContent = course ? `※ 각 기수의 첫 수업 시작 ${CUTOFF_MIN}분 전에 접수가 마감됩니다.`
+        : isSeason() ? `※ 시즌 마지막 날 운영 종료 ${PASS_CUTOFF_MIN}분 전까지 판매합니다.`
+        : isPass() ? `※ 당일 운영 종료 ${PASS_CUTOFF_MIN}분 전까지 판매합니다.`
         : `※ 예약은 회차 시작 ${CUTOFF_MIN}분 전에 마감됩니다.`;
-      $('dateField').hidden = course || prog.kind === 'season';
+
+      $('dateField').hidden = noDate();
       $('courseFields').hidden = !course;
       $('dailyFields').hidden = course;
       $('nameLabel').textContent = course ? '보호자 이름' : '예약자 이름';
@@ -333,12 +394,12 @@
       $('peopleNote').textContent = prog.people_note || '';
 
       const t = todayKST();
-      const start = cfg.rule.start_date > t ? cfg.rule.start_date : t;
+      const start = R.start_date > t ? R.start_date : t;
       $('date').min = start;
-      $('date').max = cfg.rule.end_date;
-      $('dateHint').textContent = `운영기간: ${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)}`;
+      $('date').max = R.end_date;
+      $('dateHint').textContent = `운영기간: ${dot(R.start_date)} ~ ${dot(R.end_date)}`;
       const v = $('date').value;
-      if (v && (v < start || v > cfg.rule.end_date)) $('date').value = '';
+      if (v && (v < start || v > R.end_date)) $('date').value = '';
 
       loadSlots();
     }
@@ -372,15 +433,15 @@
 
       const course = prog.kind === 'course';
       const date = $('date').value;
-      if (!course && !date) { $('slotMsg').textContent = '이용일을 먼저 선택해 주세요.'; return; }
-      $('slotMsg').textContent = '회차를 불러오는 중...';
+      if (!noDate() && !date) { $('slotMsg').textContent = '이용일을 먼저 선택해 주세요.'; return; }
+      $('slotMsg').textContent = '불러오는 중...';
 
       const myProg = prog.id;
       try {
         const q = new URLSearchParams({ program: prog.id });
-        if (!course) q.set('date', date);
+        if (!noDate()) q.set('date', date);
         const d = await api('slots?' + q.toString());
-        if (myProg !== prog.id || (!course && date !== $('date').value)) return;
+        if (myProg !== prog.id || (!noDate() && date !== $('date').value)) return;   // 늦게 도착한 응답은 무시
 
         slots = d.slots || [];
         if (d.closedMsg) {
@@ -389,12 +450,19 @@
           $('closedMsg').textContent = `⏰ ${d.closedMsg}`;
         }
         if (!slots.length) {
-          $('slotMsg').textContent = d.reason || '선택할 수 있는 회차가 없습니다.';
+          $('slotMsg').textContent = d.reason || '선택할 수 있는 항목이 없습니다.';
         } else {
-          $('slotMsg').textContent = prog.kind === 'season'
+          $('slotMsg').textContent = isSeason()
             ? `📅 이용기간: ${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)} (기간 중 매일 1회 입장)`
             : (d.memo ? `📌 ${d.memo}` : '');
           if (course) renderCourse(); else renderDaily();
+          // 항목이 1개뿐이면(자유이용권·시즌권) 자동 선택
+          if (!course && slots.length === 1 && slots[0].state === 'open' && !blocked) {
+            slotId = slots[0].id;
+            const b = document.querySelector('.rv-slot');
+            if (b) b.classList.add('on');
+            showPick();
+          }
         }
       } catch (e) {
         $('slotMsg').textContent = e.message;
@@ -404,6 +472,7 @@
 
     const subText = (s) => (s.state === 'open' ? `잔여 ${s.remain} / ${s.capacity}명` : (STATE[s.state] || '예약불가'));
 
+    // 아이스링크 · 튜브 · 자유이용권 · 시즌권
     function renderDaily() {
       $('slots').innerHTML = `<div class="rv-slots">${slots.map((s) => {
         const ok = s.state === 'open' && !blocked;
@@ -413,6 +482,7 @@
       }).join('')}</div>`;
     }
 
+    // 강습: ① 기수 → ② 교실 시간 × 반
     function termState(list) {
       const open = list.filter((s) => s.state === 'open');
       if (open.length) return `잔여 ${open.reduce((a, s) => a + s.remain, 0)}명`;
@@ -477,15 +547,14 @@
       $('pickMsg').hidden = false;
       $('pickMsg').textContent = prog.kind === 'course'
         ? `✔ 선택: ${s.term_no}기 · ${classLabel(s.start_time)} (${s.start_time}~${s.end_time}) · ${s.round_label}`
-        : prog.kind === 'season' ? `✔ 선택: 시즌 이용권 (${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)})`
+        : isSeason() ? `✔ 선택: 시즌 이용권 (${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)})`
         : `✔ 선택: ${dot($('date').value)} · ${s.round_label} (${s.start_time}~${s.end_time})`;
-
     }
 
     $('date').addEventListener('change', loadSlots);
     $('phone').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
 
-        // 생년월일 직접 입력: 숫자만 받아서 YYYY-MM-DD로 자동 변환
+    // ---------- 예약자 생년월일 직접 입력 (숫자 → YYYY-MM-DD) ----------
     function fmtBirth(v) {
       const d = String(v).replace(/\D/g, '').slice(0, 8);
       if (d.length <= 4) return d;
@@ -500,7 +569,6 @@
         && y >= 1900 && s <= todayKST();
     }
     $('birth').addEventListener('input', (e) => { e.target.value = fmtBirth(e.target.value); });
-
 
     // ---------- 주소 검색 ----------
     function openAddr() {
@@ -524,9 +592,12 @@
       if (blocked || paying) return;
       const course = prog.kind === 'course';
       const s = slots.find((x) => x.id === slotId);
-      if (!s) return alert(course ? '기수와 교실(반)을 선택해 주세요.' : '회차를 선택해 주세요.');
+      if (!s) return alert(course ? '기수와 교실(반)을 선택해 주세요.' : isSeason() ? '시즌 이용권을 선택해 주세요.' : '회차를 선택해 주세요.');
 
-      const body = { program_id: prog.id, slot_id: s.id, agree: $('agree').checked, seosan_agree: $('seosanAgree').checked };
+      const body = {
+        program_id: prog.id, slot_id: s.id, device: IS_MOBILE ? 'mobile' : 'pc',
+        agree: $('agree').checked, seosan_agree: $('seosanAgree').checked,
+      };
 
       if (course) {
         const sName = $('sName').value.trim(), sBirth = $('sBirth').value;
@@ -551,21 +622,21 @@
         if (SEOSAN_ADDRESS_CHECK && !a1.includes('서산'))
           return alert('서산시 관내 거주자만 예약할 수 있습니다.\n주소를 확인해 주세요.');
         Object.assign(body, {
-          date: $('date').value, people: Number($('people').value), birth,
+          people: Number($('people').value), birth,
           postcode: $('postcode').value, address1: a1, address2: $('address2').value.trim(),
         });
+        if (!isSeason()) body.date = $('date').value;
       }
 
       if (!body.agree) return alert('개인정보 수집 및 이용에 동의해 주세요.');
       if (!body.seosan_agree) return alert('서산시 관내 거주자 확인에 동의해 주세요.');
 
       const a = amount();
-      if (a > 0 && IS_MOBILE) return alert('모바일 결제는 준비 중입니다.\nPC에서 예약·결제해 주세요.');
-
       const what = course
         ? `${s.term_no}기 · ${classLabel(s.start_time)} · ${s.round_label}\n수강생: ${body.student_name}`
-        : prog.kind === 'season' ? `시즌 이용권 · ${body.people}명`
+        : isSeason() ? `시즌 이용권 (${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)}) · ${body.people}명`
         : `${dot(body.date)} · ${s.round_label} (${s.start_time}~${s.end_time}) · ${body.people}명`;
+      if (!confirm(`${what}\n${a ? '결제 금액: ' + won(a) + '\n' : ''}\n이대로 ${a ? '결제를 진행할까요?' : '신청할까요?'}`)) return;
 
       paying = true; updateSubmit();
       try {
@@ -579,19 +650,34 @@
 
     // ---------- KCP 결제 ----------
     async function startPay(p) {
+      payCode = p.ordr_idxx;
+      if (p.approval_key) return startMobilePay(p);
+
       const f = document.order_info;
       const set = (n, v) => { f[n].value = v ?? ''; };
       set('site_cd', p.site_cd); set('site_name', p.site_name);
       set('ordr_idxx', p.ordr_idxx); set('good_name', p.good_name); set('good_mny', p.good_mny);
       set('buyr_name', p.buyr_name); set('buyr_tel2', p.buyr_tel2); set('buyr_mail', p.buyr_mail);
       ['res_cd', 'res_msg', 'enc_info', 'enc_data', 'ret_pay_method', 'tran_cd', 'use_pay_method'].forEach((n) => set(n, ''));
-      payCode = p.ordr_idxx;
       try { await loadKcp(p.mode); }
       catch (e) { alert('결제창을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'); return payDone(); }
       try { window.KCP_Pay_Execute_Web(f); } catch (e) { /* KCP 스크립트가 정상 종료 시 throw하는 경우 무시 */ }
     }
 
-    // KCP가 결제창 결과를 이 함수로 돌려줌 (이름 변경 금지)
+    // 모바일: KCP 결제 페이지로 이동 → 결제 후 /api/reserve/pay/return 으로 돌아옴
+    function startMobilePay(p) {
+      const f = document.order_mobile;
+      const set = (n, v) => { f[n].value = v ?? ''; };
+      set('site_cd', p.site_cd); set('shop_name', p.site_name);
+      set('ordr_idxx', p.ordr_idxx); set('good_name', p.good_name); set('good_mny', p.good_mny);
+      set('buyr_name', p.buyr_name); set('buyr_tel2', p.buyr_tel2); set('buyr_mail', p.buyr_mail);
+      set('approval_key', p.approval_key); set('traceNo', p.trace_no);
+      set('PayUrl', p.pay_url); set('Ret_URL', p.ret_url); set('param_opt_1', p.ordr_idxx);
+      f.action = p.pay_url.substring(0, p.pay_url.lastIndexOf('/')) + '/jsp/encodingFilter/encodingFilter.jsp';
+      f.submit();
+    }
+
+    // KCP PC 결제창이 결과를 이 함수로 돌려줌 (이름 변경 금지)
     window.m_Completepayment = async function (FormOrJson, closeEvent) {
       const f = document.order_info;
       try { window.GetField(f, FormOrJson); } catch (e) {}
@@ -618,6 +704,9 @@
       $('agree').checked = false; $('seosanAgree').checked = false;
     }
 
+    // 휴대폰에서 KCP 페이지 → 뒤로가기로 돌아온 경우 버튼 상태 복구
+    window.addEventListener('pageshow', (e) => { if (e.persisted && paying) payDone(); });
+
     // ---------- 예약증 ----------
     function showTicket(d) {
       const t = d.ticket, course = !!t.student_name;
@@ -631,13 +720,16 @@
               <a href="${url}" download="입장QR_${esc(d.code)}.gif" style="font-weight:bold;color:#0082c8;">QR 저장</a>`;
       }
       const end = t.date_end || t.date;
-      const dateText = t.date === end ? `${dot(t.date)}(${wd(t.date)})` : `${dot(t.date)}(${wd(t.date)}) ~ ${dot(end).slice(5)}(${wd(end)})`;
+      const multi = t.date !== end;
+      const dateText = multi
+        ? `${dot(t.date)}(${wd(t.date)}) ~ ${dot(end).slice(5)}(${wd(end)})`
+        : `${dot(t.date)}(${wd(t.date)})`;
       const rows = [
         ['예약번호', d.code],
         ['구분', t.location],
-        [course ? '기간' : '이용일', dateText],
+        [multi ? '기간' : '이용일', dateText],
         course ? ['교실', `${t.time_slot} · ${classLabel(t.start_time)} (${t.start_time} ~ ${t.end_time})`]
-               : ['회차', `${t.time_slot} ${t.start_time} ~ ${t.end_time}`],
+               : ['이용시간', `${t.time_slot} ${t.start_time} ~ ${t.end_time}`],
         course ? ['수강생', t.student_name] : ['인원', `${t.people}명`],
         [course ? '보호자' : '예약자', t.name],
       ];
