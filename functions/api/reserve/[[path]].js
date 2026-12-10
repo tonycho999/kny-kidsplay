@@ -157,6 +157,7 @@ async function dayInfo(db, rule, date) {
   return { open: true, type, openAfter: ov ? ov.open_after : null, memo: ov ? (ov.memo || '') : '' };
 }
 
+// 관리자 [팝업 및 우천 관리]에서 막은 회차
 async function closedSlots(db, loc, date) {
   const set = new Set();
   try {
@@ -444,6 +445,7 @@ async function handleTicket(db, request) {
   return json({ ok: true, code, qr_token: r.qr_token, ticket: ticketOf(r) });
 }
 
+// 예약조회: 이름 + 연락처 → 이용 예정 예약 (QR은 확정된 예약에만)
 async function handleLookup(db, request) {
   let b;
   try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
@@ -457,7 +459,7 @@ async function handleLookup(db, request) {
     `SELECT r.reservation_code AS code,
             CASE WHEN r.status='confirmed' THEN r.qr_token END AS qr_token,
             r.location, r.time_slot, r.date, r.date_end, r.start_time, r.end_time,
-            r.people, r.name, r.student_name, r.status,
+            r.people, r.name, r.student_name, r.status, r.amount,
             (SELECT COUNT(*) FROM checkins c WHERE c.reservation_id = r.id) AS checkins
      FROM reservations r
      WHERE r.name=? AND r.phone=? AND r.date_end >= ?
@@ -468,14 +470,20 @@ async function handleLookup(db, request) {
 
   const now = Date.now();
   return json({
-    items: results.map(({ checkins, ...x }) => ({
-      ...x,
-      checked_in: checkins > 0,
-      can_cancel: x.status !== 'cancelled' && !checkins && now < kst(x.date, x.start_time) - cut * 60000,
-    })),
+    items: results.map(({ checkins, ...x }) => {
+      const paidDone = x.status === 'confirmed' && Number(x.amount) > 0;
+      return {
+        ...x,
+        amount: Number(x.amount) || 0,
+        checked_in: checkins > 0,
+        can_cancel: x.status !== 'cancelled' && !checkins && !paidDone &&
+                    now < kst(x.date, x.start_time) - cut * 60000,
+      };
+    }),
   });
 }
 
+// 고객 취소: 결제 완료 예약은 온라인 취소 불가 (환불불가 규정, 카드 취소는 고객센터)
 async function handleCancel(db, request) {
   let b;
   try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
@@ -486,13 +494,15 @@ async function handleCancel(db, request) {
     return json({ error: '예약 정보를 확인해 주세요.' }, 400);
 
   const r = await db.prepare(
-    `SELECT r.id, r.status, r.date, r.start_time,
+    `SELECT r.id, r.status, r.date, r.start_time, r.amount,
             (SELECT COUNT(*) FROM checkins c WHERE c.reservation_id = r.id) AS checkins
      FROM reservations r WHERE r.reservation_code=? AND r.name=? AND r.phone=?`
   ).bind(code, name, phone).first();
   if (!r) return json({ error: '예약을 찾을 수 없습니다.' }, 404);
   if (r.status === 'cancelled') return json({ error: '이미 취소된 예약입니다.' }, 409);
   if (r.checkins) return json({ error: '입장 기록이 있는 예약은 온라인으로 취소할 수 없습니다. 고객센터로 문의해 주세요.' }, 409);
+  if (r.status === 'confirmed' && Number(r.amount) > 0)
+    return json({ error: '결제가 완료된 예약은 취소·환불 규정에 따라 온라인으로 취소할 수 없습니다. 고객센터로 문의해 주세요.' }, 409);
 
   const rule = await getRule(db);
   const cut = (rule && Number(rule.cancel_cutoff_min)) || 0;
@@ -501,7 +511,8 @@ async function handleCancel(db, request) {
 
   const res = await db.prepare(
     `UPDATE reservations
-     SET status='cancelled', cancelled_at=?, cancelled_by='customer', cancel_reason='고객 취소'
+     SET status='cancelled', cancelled_at=?, cancelled_by='customer',
+         cancel_reason=CASE WHEN status='pending' THEN '결제 전 고객 취소' ELSE '고객 취소' END
      WHERE id=? AND status!='cancelled'`
   ).bind(nowIso(), r.id).run();
   if (!res.meta.changes) return json({ error: '이미 취소된 예약입니다.' }, 409);
