@@ -139,8 +139,13 @@ const cancelPending = (db, code, reason) => db.prepare(
 // ---------- DB ----------
 const getRule = (db) =>
   db.prepare('SELECT * FROM reservation_rules WHERE is_active=1 ORDER BY id DESC LIMIT 1').first();
-const getLoc = (db, slug) =>
-  db.prepare('SELECT * FROM locations WHERE slug=? AND is_active=1').bind(String(slug || '')).first();
+// kind 칸은 CHECK 제한(daily/course)이 있어서 이용권 종류는 ptype 칸에 저장
+async function getLoc(db, slug) {
+  const loc = await db.prepare('SELECT * FROM locations WHERE slug=? AND is_active=1')
+    .bind(String(slug || '')).first();
+  if (loc && loc.ptype) loc.kind = loc.ptype;
+  return loc;
+}
 
 function notOpenMsg(loc) {
   if (!loc.open_at) return null;
@@ -259,7 +264,7 @@ async function handleConfig(db, env) {
   const rule = await getRule(db);
   if (!rule) return json({ error: '운영 설정이 없습니다.' }, 404);
   const { results: programs } = await db.prepare(
-    `SELECT slug AS id, name, kind, max_people, people_note, notice,
+      `SELECT slug AS id, name, COALESCE(ptype, kind) AS kind, max_people, people_note, notice,
             address_notice_text AS address_notice, privacy_items, open_at, price
      FROM locations WHERE is_active=1 ORDER BY sort, id`
   ).all();
