@@ -1,23 +1,44 @@
 <h2>📢 팝업 및 우천 마감 관리</h2>
 
-<!-- 🌧️ 우천/긴급 예약 차단 (DB에 저장 - 기존 기능 유지) -->
+<!-- 🌧️ 우천/긴급 예약 차단 (D1 daily_settings에 저장) -->
 <div class="settings-panel" style="background-color:#f8d7da; border-color:#f5c6cb; color:#721c24;">
-    <h3>🚨 우천 및 긴급 예약 차단 (당일 마감)</h3>
-    <p style="font-size:0.9rem; margin-top:0;">비가 오거나 긴급 상황 시, 특정 날짜의 회차 예약을 실제로 막습니다.</p>
-    <div class="settings-row">
-        <div>
-            <label for="settingDate">마감할 날짜 선택: </label>
-            <input type="date" id="settingDate" style="padding:5px; border-radius:4px; border:1px solid #ccc; margin-left:5px;">
-        </div>
-        <label style="display:flex; align-items:center; gap:5px; color:#dc3545;">
-            <input type="checkbox" id="noticeActive" style="width:18px; height:18px;">
-            <strong>우천 안내 팝업 활성화 (메인화면)</strong>
+    <h3>🚨 우천 및 긴급 예약 차단</h3>
+    <p style="font-size:0.9rem; margin-top:0;">
+        비가 오거나 긴급 상황일 때 특정 날짜·장소의 회차 예약을 실제로 막습니다.<br>
+        ⚠️ <b>이미 결제된 예약은 자동으로 취소·환불되지 않습니다.</b> 저장 후 안내되는 건수를 확인해 따로 처리해 주세요.
+    </p>
+
+    <div class="settings-row" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+        <label>날짜
+            <input type="date" id="rain-date" style="padding:5px; border-radius:4px; border:1px solid #ccc; margin-left:5px;">
         </label>
-        <button class="btn-save-settings" id="btnSaveSettings">긴급 설정 저장</button>
+        <label>장소
+            <select id="rain-location" style="padding:5px; border-radius:4px; border:1px solid #ccc; margin-left:5px;">
+                <option value="">불러오는 중...</option>
+            </select>
+        </label>
+        <button type="button" class="btn-save-settings" id="rain-save">차단 저장</button>
+        <button type="button" id="rain-clear" style="padding:8px 14px; border:1px solid #721c24; background:#fff; color:#721c24; border-radius:4px; cursor:pointer; font-weight:bold;">차단 해제</button>
     </div>
-    <div class="checkbox-group" id="dynamicSlotCheckboxes">
-        <span style="font-weight:bold; margin-right:5px; color:#333;">예약 차단 회차 선택:</span>
-        <span id="slot-checkbox-area"><span style="font-size:0.85rem; color:#888;">회차 불러오는 중...</span></span>
+
+    <div class="checkbox-group" style="margin-top:10px;">
+        <span style="font-weight:bold; margin-right:5px; color:#333;">예약 차단 회차:</span>
+        <span id="rain-slots"><span style="font-size:0.85rem; color:#888;">회차 불러오는 중...</span></span>
+    </div>
+    <p id="rain-current" style="font-size:0.9rem; font-weight:bold; margin:10px 0 0;"></p>
+
+    <h4 style="margin:18px 0 6px; color:#333;">📅 예정된 차단
+        <button type="button" id="rain-reload" style="font-size:0.8rem; padding:2px 8px; margin-left:6px; cursor:pointer;">🔄 새로고침</button>
+    </h4>
+    <div style="overflow-x:auto;">
+        <table class="bl-table" style="background:#fff;">
+            <thead>
+                <tr><th style="width:20%;">날짜</th><th style="width:25%;">장소</th><th>차단 회차</th><th style="width:15%;">관리</th></tr>
+            </thead>
+            <tbody id="rain-list">
+                <tr><td colspan="4" style="padding:15px; color:#888;">불러오는 중...</td></tr>
+            </tbody>
+        </table>
     </div>
 </div>
 
@@ -35,13 +56,14 @@
         ✅ 제목은 <strong>팝업</strong>, 라벨은 <strong>kny-kidsplay</strong>로 작성하고 <strong>[게시]</strong>하세요.<br>
         ✅ 본문 <strong>첫 줄</strong>에 노출위치를 적습니다. 이 줄은 홈페이지에 보이지 않습니다.<br>
         ✅ 쓸 수 있는 이름: <strong>첫화면, 운영기간안내, 이용안내, 예약하기, 오시는길</strong> (쉼표로 여러 개 가능)<br>
-        ✅ 팝업을 끄려면 Blogger에서 해당 글을 <strong>[임시저장으로 되돌리기]</strong> 하거나 삭제하세요.
+        ✅ 팝업을 끄려면 Blogger에서 해당 글을 <strong>[임시저장으로 되돌리기]</strong> 하거나 삭제하세요.<br>
+        🌧️ <strong>우천 안내 팝업</strong>도 여기서 작성하세요. 위에서 회차를 막은 뒤, 아래 예시처럼 첫화면과 예약하기에 띄우면 됩니다.
     </div>
 
     <p style="font-weight:bold; margin-bottom:6px;">작성 예시</p>
     <div class="bl-example" style="margin-bottom:20px;">노출위치 : 첫화면, 예약하기
-🏊 주말 생존수영 안내
-8/15(토) 17:10~17:40 진행, 선착순 5가족</div>
+🌧️ 우천으로 인한 운영 중단 안내
+12/27(일) 오후 회차는 우천으로 운영하지 않습니다. 결제하신 분께는 개별 연락드립니다.</div>
 
     <div style="overflow-x:auto;">
         <table class="bl-table">
