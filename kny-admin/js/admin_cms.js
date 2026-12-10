@@ -4,7 +4,6 @@
 const BLOG_ID = '6550478255785327417';
 const BLOG_URL = 'https://kny-company.blogspot.com';
 const SITE_LABEL = 'kny-kidsplay';
-
 const BLOGGER_CREATE_URL = `https://www.blogger.com/blog/post/create/${BLOG_ID}`;
 const BLOGGER_LIST_URL = `https://www.blogger.com/blog/posts/${BLOG_ID}`;
 const bloggerEditUrl = (postId) => `https://www.blogger.com/blog/post/edit/${BLOG_ID}/${postId}`;
@@ -26,8 +25,10 @@ let isSiteConfigured = false;
 let projectName = '';
 let projectLogo = '';
 let bloggerPosts = [];
-let initOptions = null;
-let globalLocations = [];
+let rvOptions = { locations: [], slots: [] };   // 장소·회차 (예약자 리스트, 우천 차단용)
+let rvItems = [];                               // 현재 조회된 예약 (CSV용)
+let rvTimer = null;
+let rvSeq = 0;
 
 // =====================================================
 // 공통 유틸
@@ -37,8 +38,23 @@ function escapeHtml(str) {
 }
 function normalize(s) { return String(s || '').replace(/\s/g, ''); }
 function formatDate(iso) {
-    return new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d)) return String(iso);
+    return d.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
+const rv$ = (id) => document.getElementById(id);
+const won = (n) => Number(n || 0).toLocaleString('ko-KR');
+const dotDate = (d) => String(d || '').replace(/-/g, '.');
+const todayKST = () => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+function fmtPhone(p) {
+    const d = String(p || '').replace(/\D/g, '');
+    if (d.length === 11) return d.replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3');
+    if (d.length === 10) return d.replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3');
+    return d;
+}
+
 // HTML 본문 → 줄 단위 텍스트
 function htmlToLines(html) {
     const withBreaks = String(html || '')
@@ -48,6 +64,7 @@ function htmlToLines(html) {
     div.innerHTML = withBreaks;
     return (div.textContent || '').split('\n').map(l => l.replace(/\u00a0/g, ' ').trim()).filter(Boolean);
 }
+
 // 프로젝트명 글: 첫 번째 이미지 + 첫 줄 글자
 function parseProject(html) {
     const div = document.createElement('div');
@@ -65,30 +82,27 @@ async function loadTabs() {
     const tabs = [
         { id: 'reservation-tab', file: 'tabs/reserve_list.html' },
         { id: 'homepage-tab', file: 'tabs/homepage_setting.html' },
-        { id: 'reserve-setting-tab', file: 'tabs/reserve_setting.html' },
         { id: 'popup-tab', file: 'tabs/popup_setting.html' }
     ];
-
     for (const tab of tabs) {
+        const box = document.getElementById(tab.id);
+        if (!box) continue;
         try {
             const res = await fetch(tab.file + '?v=' + Date.now());
-            document.getElementById(tab.id).innerHTML = await res.text();
+            box.innerHTML = await res.text();
         } catch (e) { console.error('탭 로드 실패:', tab.file); }
     }
 
-    // 회차 정보 먼저 받기 (우천 차단 체크박스 생성용)
-    await loadInitOptions();
+    // 장소·회차 정보 (예약자 리스트 필터 + 우천 차단 체크박스)
+    await loadRvOptions();
     fillRainSlotCheckboxes();
+    initReserveList();
 
-    // 예약 내역 관리 스크립트(admin.js)는 화면이 다 만들어진 뒤에 불러옴
+    // 팝업·우천 저장 기능이 들어 있는 기존 스크립트
     loadAdminScript();
 
     // Blogger 글 불러오고 잠금 여부 결정
     await loadBloggerContents();
-
-    // 예약 관련 데이터
-    loadDynamicOptions();
-    loadReserveSettings();
 }
 
 function loadAdminScript() {
@@ -113,7 +127,8 @@ function switchTab(tabId, btnElement) {
 function forceSwitchTab(tabId, btnElement) {
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    document.getElementById(tabId).classList.add('active');
+    const panel = document.getElementById(tabId);
+    if (panel) panel.classList.add('active');
     if (btnElement) btnElement.classList.add('active');
 }
 
@@ -179,29 +194,28 @@ async function loadBloggerContents() {
     const info = projectPost ? parseProject(projectPost.html) : { text: '', img: '' };
     projectName = info.text;
     projectLogo = info.img;
+
     // ⭐️ 글자 또는 이미지 중 하나라도 있으면 설정 완료
     isSiteConfigured = !!(projectName || projectLogo);
 
     const nameEl = document.getElementById('admin-project-name');
-    if (isSiteConfigured) {
-        const logoHtml = projectLogo ? `<img src="${escapeHtml(projectLogo)}" alt="" style="max-height:36px; vertical-align:middle; margin-right:8px;">` : '';
-        nameEl.innerHTML = `${logoHtml}${escapeHtml(projectName)} 예약관리 시스템`;
-        document.title = `${projectName || '예약관리'} - 예약관리 시스템`;
-    } else {
-        nameEl.innerText = '예약관리 시스템';
+    if (nameEl) {
+        if (isSiteConfigured) {
+            const logoHtml = projectLogo ? `<img src="${escapeHtml(projectLogo)}" alt="" style="max-height:36px; vertical-align:middle; margin-right:8px;">` : '';
+            nameEl.innerHTML = `${logoHtml}${escapeHtml(projectName)} 예약관리 시스템`;
+            document.title = `${projectName || '예약관리'} - 예약관리 시스템`;
+        } else {
+            nameEl.innerText = '예약관리 시스템';
+        }
     }
 
-
-    if (bloggerPosts.length || pageTbody) renderPagePosts();
+    renderPagePosts();
     renderPopupPosts();
 
     if (!isSiteConfigured) {
-        forceSwitchTab('homepage-tab', document.querySelectorAll('.tab-btn')[1]);
+        forceSwitchTab('homepage-tab', document.querySelector('.tab-btn[onclick*="homepage-tab"]'));
         alert("⚠️ 초기 설정이 필요합니다!\nBlogger에 제목이 '프로젝트명'인 글을 먼저 작성해 주세요.\n(라벨: " + SITE_LABEL + ")");
     }
-
-    // 예약 내역 콤보박스에도 프로젝트명 반영
-    loadDynamicOptions();
 }
 
 function renderPagePosts() {
@@ -211,12 +225,13 @@ function renderPagePosts() {
     tbody.innerHTML = PAGE_POSTS.map(item => {
         const posts = findPosts(item.title);
         const latest = posts[0];
-
         let status, date = '-', action;
+
         if (latest) {
             status = `<span class="bl-ok">✅ 작성됨</span>`;
             if (posts.length > 1) status += `<span class="bl-warn">⚠️ 같은 제목 글이 ${posts.length}개 있습니다 (최신 글만 사용)</span>`;
-                        if (item.title === '프로젝트명') {
+
+            if (item.title === '프로젝트명') {
                 if (projectLogo) status += `<span style="display:block; margin-top:6px;"><img src="${escapeHtml(projectLogo)}" alt="" style="max-height:40px; background:#12b886; padding:4px; border-radius:4px;"></span>`;
                 if (projectName) status += `<span style="display:block; margin-top:4px; color:#333;">"${escapeHtml(projectName)}"</span>`;
                 if (!projectName && !projectLogo) status += `<span class="bl-warn">⚠️ 본문에 글자나 이미지가 없습니다</span>`;
@@ -265,7 +280,6 @@ function renderPopupPosts() {
             ).join('');
         }
         const preview = body.length > 60 ? body.substring(0, 60) + '...' : body;
-
         return `
             <tr>
                 <td>${targetHtml}</td>
@@ -277,138 +291,194 @@ function renderPopupPosts() {
 }
 
 // =====================================================
-// 4. 회차 정보 / 우천 차단 체크박스
+// 4. 장소·회차 정보 / 우천 차단 체크박스
 // =====================================================
-async function loadInitOptions() {
+async function loadRvOptions() {
     try {
-        const res = await fetch('/api/admin/init-options');
+        const res = await fetch('/api/admin/reservations/options', { cache: 'no-store' });
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('json')) throw new Error('관리자 API 응답이 JSON이 아닙니다.');
         const data = await res.json();
-        initOptions = data.success ? data : null;
-    } catch (e) { initOptions = null; console.error('옵션 로드 오류:', e); }
+        if (!res.ok) throw new Error(data.error || '옵션 조회 실패');
+        rvOptions = { locations: data.locations || [], slots: data.slots || [] };
+    } catch (e) {
+        rvOptions = { locations: [], slots: [] };
+        console.error('장소·회차 로드 오류:', e);
+    }
 }
 
+// 우천 차단 체크박스: 아이스링크·튜브(daily) 회차만, 값은 회차 이름
 function fillRainSlotCheckboxes() {
     const area = document.getElementById('slot-checkbox-area');
     if (!area) return;
-    const slots = (initOptions && initOptions.timeSlots) || [];
+    const dailyIds = new Set(rvOptions.locations.filter(l => l.kind === 'daily').map(l => l.id));
+    const slots = rvOptions.slots.filter(s => s.is_active && dailyIds.has(s.location_id));
     if (slots.length === 0) {
-        area.innerHTML = `<span style="font-size:0.85rem; color:#888;">등록된 회차가 없습니다. [⏰ 예약 일정/회차 설정] 탭에서 먼저 회차를 추가하세요.</span>`;
+        area.innerHTML = `<span style="font-size:0.85rem; color:#888;">등록된 회차가 없습니다.</span>`;
         return;
     }
-    const values = [...new Set(slots.map(s => `${s.slot_name} (${s.start_time}~${s.end_time})`))];
-    area.innerHTML = values.map(v => `<label><input type="checkbox" class="slot-checkbox" value="${escapeHtml(v)}"> ${escapeHtml(v)}</label>`).join('');
+    const map = new Map();
+    slots.forEach(s => { if (!map.has(s.slot_name)) map.set(s.slot_name, `${s.start_time}~${s.end_time}`); });
+    area.innerHTML = [...map].map(([name, time]) =>
+        `<label><input type="checkbox" class="slot-checkbox" value="${escapeHtml(name)}"> ${escapeHtml(name)} (${escapeHtml(time)})</label>`
+    ).join('');
 }
 
 // =====================================================
-// 5. 예약 내역 관리 콤보박스 (기존 동작 유지)
+// 5. 예약자 리스트
 // =====================================================
-function loadDynamicOptions() {
-    const data = initOptions;
-    if (!data) return;
-    const siteName = projectName || data.siteName || '물놀이장';
-    const locSelect = document.getElementById('filterLocation');
-    const timeSelect = document.getElementById('filterTime');
+const RV_STATUS = {
+    confirmed: ['예약확정', '#28a745'],
+    pending: ['결제대기', '#e0a800'],
+    cancelled: ['취소', '#6c757d']
+};
 
-    if (locSelect) {
-        locSelect.innerHTML = '';
-        if (data.locations && data.locations.length > 0) {
-            data.locations.forEach(loc => { locSelect.innerHTML += `<option value="${escapeHtml(loc.name)}">[${escapeHtml(siteName)}] ${escapeHtml(loc.name)}</option>`; });
-        } else {
-            locSelect.innerHTML = `<option value="${escapeHtml(siteName)}">${escapeHtml(siteName)}</option>`;
-        }
-    }
-    if (timeSelect) {
-        timeSelect.innerHTML = '<option value="">모든 회차</option>';
-        (data.timeSlots || []).forEach(slot => {
-            timeSelect.innerHTML += `<option value="${escapeHtml(slot.slot_name)}">${escapeHtml(slot.slot_name)} (${slot.start_time}~${slot.end_time})</option>`;
-        });
-    }
+function fillRvLocations() {
+    const sel = rv$('rv-location');
+    if (!sel) return;
+    sel.innerHTML = '<option value="">전체 장소</option>' + rvOptions.locations.map(l =>
+        `<option value="${l.id}">${escapeHtml(l.name)}${l.is_active ? '' : ' (숨김)'}</option>`).join('');
 }
 
-// =====================================================
-// 6. 예약 일정/회차 설정 (기존 로직 그대로)
-// =====================================================
-async function loadReserveSettings() {
+function fillRvSlots() {
+    const sel = rv$('rv-slot');
+    if (!sel) return;
+    const loc = Number(rv$('rv-location').value) || 0;
+    const locName = (id) => (rvOptions.locations.find(l => l.id === id) || {}).name || '';
+    const list = rvOptions.slots.filter(s => !loc || s.location_id === loc);
+    sel.innerHTML = '<option value="">모든 회차</option>' + list.map(s => {
+        const prefix = loc ? '' : `[${locName(s.location_id)}] `;
+        const term = s.term_no ? `${s.term_no}기 ` : '';
+        return `<option value="${s.id}">${escapeHtml(prefix + term + s.slot_name)} (${escapeHtml(s.start_time)}~${escapeHtml(s.end_time)})${s.is_active ? '' : ' - 숨김'}</option>`;
+    }).join('');
+}
+
+function initReserveList() {
+    if (!rv$('rv-list')) return;
+    fillRvLocations();
+    fillRvSlots();
+
+    rv$('rv-location').addEventListener('change', () => { fillRvSlots(); loadReservationList(); });
+    ['rv-date', 'rv-slot', 'rv-status'].forEach(id => rv$(id).addEventListener('change', loadReservationList));
+    rv$('rv-search').addEventListener('input', () => { clearTimeout(rvTimer); rvTimer = setTimeout(loadReservationList, 300); });
+    rv$('rv-today').addEventListener('click', () => { rv$('rv-date').value = todayKST(); loadReservationList(); });
+    rv$('rv-refresh').addEventListener('click', async () => { await loadRvOptions(); fillRainSlotCheckboxes(); loadReservationList(); });
+    rv$('rv-csv').addEventListener('click', downloadReservationCsv);
+
+    loadReservationList();
+}
+
+async function loadReservationList() {
+    const tbody = rv$('rv-list');
+    if (!tbody) return;
+    const seq = ++rvSeq;
+
+    const q = new URLSearchParams();
+    const add = (key, id) => { const v = rv$(id).value.trim(); if (v) q.set(key, v); };
+    add('location_id', 'rv-location');
+    add('date', 'rv-date');
+    add('slot_id', 'rv-slot');
+    add('status', 'rv-status');
+    add('q', 'rv-search');
+
+    tbody.innerHTML = '<tr><td colspan="7" style="padding:20px;">불러오는 중...</td></tr>';
     try {
-        const res = await fetch('/api/admin/reserve-settings');
-        const data = await res.json();
-        if (!data.success) return;
+        const res = await fetch('/api/admin/reservations/list?' + q.toString(), { cache: 'no-store' });
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('json')) throw new Error('관리자 API에 연결하지 못했습니다. 페이지를 새로고침해 주세요. (로그인이 만료됐을 수 있어요)');
+        const d = await res.json();
+        if (seq !== rvSeq) return;   // 늦게 도착한 응답은 무시
+        if (!res.ok) throw new Error(d.error || '조회에 실패했습니다.');
 
-        globalLocations = data.locations || [];
-        let locOptions = '<option value="">장소 선택</option>';
-        globalLocations.forEach(loc => { locOptions += `<option value="${loc.id}">${escapeHtml(loc.name)}</option>`; });
+        rvItems = d.items || [];
+        const s = d.summary || {};
+        rv$('rv-confirmed').textContent = won(s.confirmed_people);
+        rv$('rv-cancelled').textContent = won(s.cancelled_people);
+        rv$('rv-pending').textContent = won(s.pending_count);
+        rv$('rv-amount').textContent = won(s.paid_amount);
+        rv$('rv-note').textContent = `조회 ${won(s.rows_total)}건` +
+            (d.truncated ? ' · 화면에는 1,000건까지만 표시됩니다. 날짜나 장소로 범위를 좁혀 주세요.' : '');
 
-        ['slot-location-select', 'rule-location-select', 'notice-location-select'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.innerHTML = locOptions;
-        });
-
-        const locList = document.getElementById('location-list');
-        if (locList) locList.innerHTML = globalLocations.map(loc => `<li style="padding:8px 0; color:#0056b3; font-weight:bold;">📍 ${escapeHtml(loc.name)}</li>`).join('');
-
-        const slotList = document.getElementById('slot-list');
-        if (slotList) slotList.innerHTML = (data.timeSlots || []).map(slot => `
-            <li style="padding:10px; background:#fff; border:1px solid #eee; margin-bottom:5px; border-radius:4px; display:flex; justify-content:space-between;">
-                <span>[${escapeHtml(slot.location_name)}] <strong>${escapeHtml(slot.slot_name)}</strong> (${slot.start_time}~${slot.end_time}) / 정원 ${slot.capacity}명</span>
-                <button onclick="apiReserveSetting({action:'delete_slot', id:${slot.id}})" style="background:#dc3545; color:white; border:none; border-radius:4px; cursor:pointer; padding:5px 10px;">삭제</button>
-            </li>`).join('');
-
-        const ruleList = document.getElementById('rule-list');
-        if (ruleList) ruleList.innerHTML = (data.rules || []).map(rule => `
-            <li style="padding:10px; background:#fff; border:1px solid #eee; margin-bottom:5px; border-radius:4px; display:flex; justify-content:space-between;">
-                <span>[${escapeHtml(rule.location_name)}] 이용일: ${rule.target_start_date} ~ ${rule.target_end_date} ➔ <strong>오픈: ${String(rule.open_datetime).replace('T', ' ')}</strong></span>
-                <button onclick="apiReserveSetting({action:'delete_rule', id:${rule.id}})" style="background:#dc3545; color:white; border:none; border-radius:4px; cursor:pointer; padding:5px 10px;">삭제</button>
-            </li>`).join('');
-    } catch (e) { console.error(e); }
+        tbody.innerHTML = rvItems.length
+            ? rvItems.map(rvRow).join('')
+            : '<tr><td colspan="7" style="padding:25px; color:#888;">조회된 예약이 없습니다.</td></tr>';
+    } catch (e) {
+        if (seq !== rvSeq) return;
+        rvItems = [];
+        tbody.innerHTML = `<tr><td colspan="7" style="padding:20px; color:#dc3545;">${escapeHtml(e.message)}</td></tr>`;
+    }
 }
 
-async function apiReserveSetting(payload) {
-    try {
-        const res = await fetch('/api/admin/reserve-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-        const result = await res.json();
-        if (result.success) {
-            alert('처리되었습니다!');
-            loadReserveSettings();
-            await loadInitOptions();
-            fillRainSlotCheckboxes();
-            loadDynamicOptions();
-        } else { alert('오류 발생: ' + result.error); }
-    } catch (e) { alert('서버 통신 오류'); }
+function rvDateText(x) {
+    const end = x.date_end || x.date;
+    return x.date === end ? dotDate(x.date) : `${dotDate(x.date)} ~ ${dotDate(end).slice(5)}`;
 }
 
-function addLocation() {
-    const name = document.getElementById('new-location-name').value.trim();
-    if (!name) return alert('장소명을 입력하세요.');
-    apiReserveSetting({ action: 'add_location', name });
-    document.getElementById('new-location-name').value = '';
+function rvRow(x) {
+    const [stText, stColor] = RV_STATUS[x.status] || [x.status, '#999'];
+    const course = !!x.student_name;
+
+    let who = `<b>${escapeHtml(x.name)}</b>${course ? ' <span style="color:#888;">(보호자)</span>' : ''}<br>${escapeHtml(fmtPhone(x.phone))}`;
+    if (x.email) who += `<br><span style="color:#666;">${escapeHtml(x.email)}</span>`;
+    if (x.birthdate) who += `<br><span style="color:#666;">생년월일 ${escapeHtml(x.birthdate)}</span>`;
+    if (course) {
+        who += `<br>👦 수강생 <b>${escapeHtml(x.student_name)}</b> (${escapeHtml(x.student_birth || '-')})`;
+        if (x.student_note) who += `<br><span style="color:#c0392b;">⚠️ ${escapeHtml(x.student_note)}</span>`;
+    }
+
+    const pay = Number(x.amount) > 0
+        ? `${won(x.amount)}원${x.pay_tno ? `<br><span style="font-size:0.8rem; color:#888;">${escapeHtml(x.pay_tno)}</span>` : ''}`
+        : '<span style="color:#888;">무료</span>';
+
+    let status = `<span style="display:inline-block; padding:3px 8px; border-radius:4px; color:#fff; background:${stColor}; font-weight:bold;">${escapeHtml(stText)}</span>`;
+    if (Number(x.checkin_days) > 0)
+        status += `<br><span style="font-size:0.8rem; color:#0d6efd;">입장 ${escapeHtml(x.checkin_days)}회${x.last_checkin ? `<br>(최근 ${escapeHtml(formatDate(x.last_checkin))})` : ''}</span>`;
+    if (x.status === 'cancelled')
+        status += `<br><span style="font-size:0.8rem; color:#888;">${escapeHtml(x.cancel_reason || '')}${x.cancelled_at ? '<br>' + escapeHtml(formatDate(x.cancelled_at)) : ''}</span>`;
+
+    return `
+        <tr${x.status === 'cancelled' ? ' style="opacity:0.6;"' : ''}>
+            <td>${escapeHtml(rvDateText(x))}<br><b>${escapeHtml(x.location)}</b><br>${escapeHtml(x.time_slot)} ${escapeHtml(x.start_time)}~${escapeHtml(x.end_time)}</td>
+            <td style="font-family:monospace;">${escapeHtml(x.reservation_code)}</td>
+            <td style="text-align:left;">${who}</td>
+            <td style="text-align:left;">${escapeHtml(x.address || '-')}</td>
+            <td>${course ? 1 : escapeHtml(x.people)}명</td>
+            <td>${pay}</td>
+            <td>${status}</td>
+        </tr>`;
 }
-function addTimeSlot() {
-    const loc_id = document.getElementById('slot-location-select').value;
-    const name = document.getElementById('new-slot-name').value;
-    const start = document.getElementById('new-slot-start').value;
-    const end = document.getElementById('new-slot-end').value;
-    const cap = document.getElementById('new-slot-capacity').value;
-    if (!loc_id || !name || !start || !end || !cap) return alert('빈칸을 모두 채워주세요.');
-    apiReserveSetting({ action: 'add_slot', location_id: loc_id, slot_name: name, start_time: start, end_time: end, capacity: cap });
-}
-function addReservationRule() {
-    const loc_id = document.getElementById('rule-location-select').value;
-    const start = document.getElementById('rule-start-date').value;
-    const end = document.getElementById('rule-end-date').value;
-    const open = document.getElementById('rule-open-datetime').value;
-    if (!loc_id || !start || !end || !open) return alert('빈칸을 모두 채워주세요.');
-    apiReserveSetting({ action: 'add_rule', location_id: loc_id, target_start_date: start, target_end_date: end, open_datetime: open });
-}
-function loadNoticeText() {
-    const loc_id = document.getElementById('notice-location-select').value;
-    const loc = globalLocations.find(l => String(l.id) === String(loc_id));
-    document.getElementById('location-notice-text').value = loc && loc.address_notice_text ? loc.address_notice_text : '';
-}
-function updateLocationNotice() {
-    const loc_id = document.getElementById('notice-location-select').value;
-    const text = document.getElementById('location-notice-text').value;
-    if (!loc_id) return alert('장소를 선택해주세요.');
-    apiReserveSetting({ action: 'update_notice', location_id: loc_id, notice: text });
+
+// 현재 화면에 조회된 예약을 엑셀(CSV)로 저장
+function downloadReservationCsv() {
+    if (!rvItems.length) return alert('다운로드할 예약이 없습니다. 먼저 조회해 주세요.');
+
+    const head = ['예약번호', '상태', '구분', '이용일', '종료일', '회차', '시작', '종료', '예약자', '연락처', '이메일',
+        '생년월일', '주소', '인원', '수강생', '수강생 생년월일', '특이사항', '결제금액', '거래번호', '결제일시',
+        '입장횟수', '취소사유', '취소일시'];
+    // 엑셀 수식 실행 방지 + 따옴표 처리
+    const cell = (v) => {
+        let s = String(v ?? '');
+        if (/^[=+\-@]/.test(s)) s = "'" + s;
+        return `"${s.replace(/"/g, '""')}"`;
+    };
+    const rows = rvItems.map(x => [
+        x.reservation_code, (RV_STATUS[x.status] || [x.status])[0], x.location,
+        x.date, x.date_end || x.date, x.time_slot, x.start_time, x.end_time,
+        x.name, fmtPhone(x.phone), x.email, x.birthdate, x.address,
+        x.student_name ? 1 : x.people, x.student_name, x.student_birth, x.student_note,
+        x.amount, x.pay_tno, formatDate(x.paid_at),
+        x.checkin_days, x.cancel_reason, formatDate(x.cancelled_at)
+    ]);
+
+    const csv = '\uFEFF' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `예약자명단_${todayKST()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // 시작
