@@ -307,21 +307,145 @@ async function loadRvOptions() {
     }
 }
 
-// 우천 차단 체크박스: 아이스링크·튜브(daily) 회차만, 값은 회차 이름
+// =====================================================
+// 4-1. 우천·긴급 예약 차단 (함수 이름은 기존과 같게 유지)
+// =====================================================
+let rainReady = false;
+const rainLocs = () => rvOptions.locations.filter(l => l.kind === 'daily' || l.kind === 'pass');
+
+async function rainApi(path, body) {
+    const res = await fetch('/api/admin/rain/' + path, body
+        ? { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+        : { cache: 'no-store' });
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('json')) throw new Error('관리자 API에 연결하지 못했습니다. 페이지를 새로고침해 주세요.');
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || '처리에 실패했습니다.');
+    return d;
+}
+
 function fillRainSlotCheckboxes() {
-    const area = document.getElementById('slot-checkbox-area');
-    if (!area) return;
-    const dailyIds = new Set(rvOptions.locations.filter(l => l.kind === 'daily').map(l => l.id));
-    const slots = rvOptions.slots.filter(s => s.is_active && dailyIds.has(s.location_id));
-    if (slots.length === 0) {
-        area.innerHTML = `<span style="font-size:0.85rem; color:#888;">등록된 회차가 없습니다.</span>`;
-        return;
+    const locSel = rv$('rain-location');
+    if (!locSel) return;
+    const keep = locSel.value;
+    const locs = rainLocs();
+    locSel.innerHTML = locs.length
+        ? locs.map(l => `<option value="${escapeHtml(l.slug)}">${escapeHtml(l.name)}${l.is_active ? '' : ' (숨김)'}</option>`).join('')
+          + '<option value="*">🌧️ 전체 장소 (한 번에 차단)</option>'
+        : '<option value="">등록된 장소 없음</option>';
+    if (keep && [...locSel.options].some(o => o.value === keep)) locSel.value = keep;
+
+    if (!rainReady) {
+        rainReady = true;
+        rv$('rain-date').value = todayKST();
+        rv$('rain-date').min = todayKST();
+        rv$('rain-date').addEventListener('change', loadRainCurrent);
+        locSel.addEventListener('change', () => { renderRainSlots(); loadRainCurrent(); });
+        // [전체 회차 마감]과 개별 회차는 함께 선택되지 않게
+        rv$('rain-slots').addEventListener('change', (e) => {
+            const cb = e.target;
+            if (!cb.classList.contains('rain-cb') || !cb.checked) return;
+            if (cb.value === 'all') document.querySelectorAll('#rain-slots .rain-cb:not([value="all"])').forEach(c => { c.checked = false; });
+            else { const a = document.querySelector('#rain-slots .rain-cb[value="all"]'); if (a) a.checked = false; }
+        });
+        rv$('rain-save').addEventListener('click', () => saveRain(false));
+        rv$('rain-clear').addEventListener('click', () => saveRain(true));
+        rv$('rain-reload').addEventListener('click', loadRainList);
+        rv$('rain-list').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-rain-date]');
+            if (!b) return;
+            rv$('rain-date').value = b.dataset.rainDate;
+            if ([...locSel.options].some(o => o.value === b.dataset.rainLoc)) locSel.value = b.dataset.rainLoc;
+            renderRainSlots();
+            loadRainCurrent();
+            rv$('rain-date').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
     }
+    renderRainSlots();
+    loadRainCurrent();
+    loadRainList();
+}
+
+function renderRainSlots() {
+    const area = rv$('rain-slots');
+    const key = rv$('rain-location').value;
+    const locs = key === '*' ? rainLocs() : rainLocs().filter(l => l.slug === key);
+    if (!locs.length) { area.innerHTML = '<span style="font-size:0.85rem; color:#888;">등록된 장소가 없습니다.</span>'; return; }
+    const ids = new Set(locs.map(l => l.id));
     const map = new Map();
-    slots.forEach(s => { if (!map.has(s.slot_name)) map.set(s.slot_name, `${s.start_time}~${s.end_time}`); });
-    area.innerHTML = [...map].map(([name, time]) =>
-        `<label><input type="checkbox" class="slot-checkbox" value="${escapeHtml(name)}"> ${escapeHtml(name)} (${escapeHtml(time)})</label>`
-    ).join('');
+    rvOptions.slots.filter(s => s.is_active && ids.has(s.location_id))
+        .forEach(s => { if (!map.has(s.slot_name)) map.set(s.slot_name, `${s.start_time}~${s.end_time}`); });
+    area.innerHTML =
+        `<label style="color:#dc3545; font-weight:bold;"><input type="checkbox" class="rain-cb" value="all"> 전체 회차 마감</label> ` +
+        [...map].map(([name, time]) =>
+            `<label><input type="checkbox" class="rain-cb" value="${escapeHtml(name)}"> ${escapeHtml(name)} (${escapeHtml(time)})</label>`
+        ).join(' ');
+}
+
+async function loadRainCurrent() {
+    const box = rv$('rain-current');
+    const date = rv$('rain-date').value, location = rv$('rain-location').value;
+    document.querySelectorAll('#rain-slots .rain-cb').forEach(c => { c.checked = false; });
+    if (!date || !location) { box.textContent = ''; return; }
+    if (location === '*') { box.textContent = 'ℹ️ 장소별 현재 차단 상태는 아래 [예정된 차단] 목록에서 확인하세요.'; return; }
+    box.textContent = '저장된 설정 확인 중...';
+    try {
+        const d = await rainApi('get?' + new URLSearchParams({ date, location }));
+        if (rv$('rain-date').value !== date || rv$('rain-location').value !== location) return;
+        const set = new Set(d.slots || []);
+        document.querySelectorAll('#rain-slots .rain-cb').forEach(c => { c.checked = set.has(c.value); });
+        box.textContent = set.size
+            ? `🚫 현재 차단 중: ${set.has('all') || set.has('전체') ? '전체 회차' : [...set].join(', ')}`
+            : '✅ 현재 차단된 회차가 없습니다.';
+    } catch (e) { box.textContent = e.message; }
+}
+
+async function saveRain(clear) {
+    const date = rv$('rain-date').value, location = rv$('rain-location').value;
+    if (!date || !location) return alert('날짜와 장소를 선택해 주세요.');
+    const slots = clear ? [] : [...document.querySelectorAll('#rain-slots .rain-cb:checked')].map(c => c.value);
+    if (!clear && !slots.length) return alert('차단할 회차를 선택해 주세요.\n차단을 풀려면 [차단 해제]를 누르세요.');
+
+    const locName = location === '*' ? '전체 장소' : ((rainLocs().find(l => l.slug === location) || {}).name || location);
+    const what = slots.includes('all') ? '전체 회차' : slots.join(', ');
+    const msg = clear
+        ? `${dotDate(date)} ${locName}의 예약 차단을 해제할까요?`
+        : `${dotDate(date)} ${locName}\n차단 회차: ${what}\n\n이 회차는 새 예약을 받지 않습니다. 저장할까요?`;
+    if (!confirm(msg)) return;
+
+    try {
+        const d = await rainApi('save', { date, location, slots });
+        if (clear) {
+            alert('차단을 해제했습니다.');
+        } else {
+            const bk = d.booked || {};
+            alert('저장했습니다.' + (bk.count
+                ? `\n\n⚠️ 이 회차에 이미 확정된 예약이 ${bk.count}건(${bk.people}명) 있습니다.\n예약자 리스트에서 확인해 안내·환불을 따로 처리해 주세요.`
+                : ''));
+        }
+        loadRainCurrent();
+        loadRainList();
+    } catch (e) { alert(e.message); }
+}
+
+async function loadRainList() {
+    const tbody = rv$('rain-list');
+    if (!tbody) return;
+    try {
+        const d = await rainApi('list');
+        const items = d.items || [];
+        tbody.innerHTML = items.length ? items.map(x => {
+            const what = x.slots.includes('all') || x.slots.includes('전체') ? '<b style="color:#dc3545;">전체 회차</b>' : escapeHtml(x.slots.join(', '));
+            return `<tr>
+                <td>${escapeHtml(dotDate(x.date))}</td>
+                <td>${escapeHtml(x.location_name)}</td>
+                <td style="text-align:left;">${what}</td>
+                <td><button type="button" data-rain-date="${escapeHtml(x.date)}" data-rain-loc="${escapeHtml(x.location)}" style="padding:4px 10px; cursor:pointer;">불러오기</button></td>
+            </tr>`;
+        }).join('') : '<tr><td colspan="4" style="padding:15px; color:#888;">예정된 차단이 없습니다.</td></tr>';
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="4" style="padding:15px; color:#dc3545;">${escapeHtml(e.message)}</td></tr>`;
+    }
 }
 
 // =====================================================
