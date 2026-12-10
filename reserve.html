@@ -313,11 +313,13 @@
         '수집 항목: 이름, 연락처 등 예약에 필요한 정보\n이용 목적: 예약 확인, 결제 및 입장 관리\n보유 기간: 운영 종료 후 지체 없이 파기 (관계 법령에 따라 보관이 필요한 결제 기록은 해당 기간 보관)';
       $('addrNotice').textContent = prog.address_notice || '';
 
-      $('stepSlotTitle').textContent = course ? '1. 기수와 교실(반) 선택' : '1. 날짜와 회차 선택';
+      $('stepSlotTitle').textContent = course ? '1. 기수와 교실(반) 선택'
+        : prog.kind === 'season' ? '1. 시즌 이용권 선택'
+        : prog.kind === 'pass' ? '1. 이용일 선택' : '1. 날짜와 회차 선택';
       $('cutoffNote').textContent = course
         ? `※ 각 기수의 첫 수업 시작 ${CUTOFF_MIN}분 전에 접수가 마감됩니다.`
         : `※ 예약은 회차 시작 ${CUTOFF_MIN}분 전에 마감됩니다.`;
-      $('dateField').hidden = course;
+      $('dateField').hidden = course || prog.kind === 'season';
       $('courseFields').hidden = !course;
       $('dailyFields').hidden = course;
       $('nameLabel').textContent = course ? '보호자 이름' : '예약자 이름';
@@ -389,7 +391,9 @@
         if (!slots.length) {
           $('slotMsg').textContent = d.reason || '선택할 수 있는 회차가 없습니다.';
         } else {
-          $('slotMsg').textContent = d.memo ? `📌 ${d.memo}` : '';
+          $('slotMsg').textContent = prog.kind === 'season'
+            ? `📅 이용기간: ${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)} (기간 중 매일 1회 입장)`
+            : (d.memo ? `📌 ${d.memo}` : '');
           if (course) renderCourse(); else renderDaily();
         }
       } catch (e) {
@@ -473,7 +477,9 @@
       $('pickMsg').hidden = false;
       $('pickMsg').textContent = prog.kind === 'course'
         ? `✔ 선택: ${s.term_no}기 · ${classLabel(s.start_time)} (${s.start_time}~${s.end_time}) · ${s.round_label}`
+        : prog.kind === 'season' ? `✔ 선택: 시즌 이용권 (${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)})`
         : `✔ 선택: ${dot($('date').value)} · ${s.round_label} (${s.start_time}~${s.end_time})`;
+
     }
 
     $('date').addEventListener('change', loadSlots);
@@ -558,8 +564,8 @@
 
       const what = course
         ? `${s.term_no}기 · ${classLabel(s.start_time)} · ${s.round_label}\n수강생: ${body.student_name}`
+        : prog.kind === 'season' ? `시즌 이용권 · ${body.people}명`
         : `${dot(body.date)} · ${s.round_label} (${s.start_time}~${s.end_time}) · ${body.people}명`;
-      if (!confirm(`${what}\n${a ? '결제 금액: ' + won(a) + '\n' : ''}\n이대로 ${a ? '결제를 진행할까요?' : '신청할까요?'}`)) return;
 
       paying = true; updateSubmit();
       try {
