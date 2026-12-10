@@ -1,42 +1,52 @@
-<div class="search-area">
-    <!-- ⭐️ 1. 행사명/장소명 콤보박스 (비워둠) -->
-    <select id="filterLocation">
-        <option value="">행사 정보 불러오는 중...</option>
+<div class="search-area" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+    <select id="rv-location"><option value="">불러오는 중...</option></select>
+    <input type="date" id="rv-date">
+    <button type="button" id="rv-today" style="padding:6px 10px;">오늘</button>
+    <select id="rv-slot"><option value="">모든 회차</option></select>
+    <select id="rv-status">
+        <option value="">모든 상태</option>
+        <option value="confirmed">예약확정</option>
+        <option value="pending">결제대기</option>
+        <option value="cancelled">취소</option>
     </select>
-    
-    <input type="date" id="filterDate">
-    
-    <!-- ⭐️ 2. 회차 콤보박스 (비워둠) -->
-    <select id="filterTime">
-        <option value="">회차 정보 불러오는 중...</option>
-    </select>
-    
-    <input type="text" id="searchInput" placeholder="이름, 연락처 또는 예약번호 검색" style="width:250px;">
+    <input type="text" id="rv-search" placeholder="이름, 연락처 또는 예약번호 검색" style="width:230px;">
+    <button type="button" id="rv-refresh" style="padding:6px 10px;">🔄 새로고침</button>
+    <button type="button" id="rv-csv" style="padding:6px 10px;">📥 엑셀(CSV) 다운로드</button>
 </div>
 
 <div class="summary-box">
     <div class="summary-item total">
         <span class="label">✅ 확정 예약 인원 (취소 제외) :</span>
-        <span class="value" id="totalBookedCount">0</span>명
+        <span class="value" id="rv-confirmed">0</span>명
     </div>
     <div class="summary-item cancel">
         <span class="label">❌ 취소된 인원 :</span>
-        <span class="value" id="totalCanceledCount">0</span>명
+        <span class="value" id="rv-cancelled">0</span>명
+    </div>
+    <div class="summary-item">
+        <span class="label">⏳ 결제대기 :</span>
+        <span class="value" id="rv-pending">0</span>건
+    </div>
+    <div class="summary-item">
+        <span class="label">💳 결제 금액 합계 :</span>
+        <span class="value" id="rv-amount">0</span>원
     </div>
 </div>
+<p id="rv-note" style="font-size:0.85rem; color:#888; margin:6px 0;"></p>
 
 <table class="admin-table">
     <thead>
         <tr>
-            <th>예약일시(회차)</th>
+            <th>이용일(회차)</th>
             <th>예약번호</th>
             <th>예약자 정보</th>
             <th>주소</th>
             <th>인원</th>
+            <th>결제</th>
             <th>상태</th>
         </tr>
     </thead>
-    <tbody id="reservationList">
-        <tr><td colspan="6">데이터를 불러오는 중입니다...</td></tr>
+    <tbody id="rv-list">
+        <tr><td colspan="7">데이터를 불러오는 중입니다...</td></tr>
     </tbody>
 </table>
