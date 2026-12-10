@@ -1,8 +1,10 @@
 // functions/api/reserve/[[path]].js
 //   GET  /api/reserve/config
 //   GET  /api/reserve/slots?program=rink&date=YYYY-MM-DD
-//   POST /api/reserve/submit        → 유료면 pending + KCP 결제 정보 반환
-//   POST /api/reserve/pay/approve   { code, enc_data, enc_info, tran_cd }
+//   POST /api/reserve/submit        { ..., device: 'pc'|'mobile' } → 유료면 pending + 결제 정보
+//   POST /api/reserve/pay/approve   PC 결제창 결과 { code, enc_data, enc_info, tran_cd }
+//   POST /api/reserve/pay/return    모바일 결제 후 KCP가 돌려보내는 주소 (form POST)
+//   POST /api/reserve/ticket        { code, token } → 결제 완료 후 예약증
 //   POST /api/reserve/lookup        { name, phone }
 //   POST /api/reserve/cancel        { code, name, phone }
 
@@ -11,7 +13,8 @@ const json = (d, s = 200) => new Response(JSON.stringify(d), {
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
 });
 
-const HOLD_MIN = 15;   // 결제 대기 중 자리 확보 시간(분)
+const HOLD_MIN = 15;                              // 결제 대기 중 자리 확보 시간(분)
+const CODE_RE = /^KY\d{6}[A-Z0-9]{6}$/;
 
 // ---------- 시간 ----------
 const kst = (date, time) => new Date(`${date}T${time}:00+09:00`).getTime();
@@ -38,6 +41,92 @@ function makeCode() {
 const kcpLive = (env) => String(env.KCP_MODE || 'test').toLowerCase() === 'live';
 const kcpApi = (env) => (kcpLive(env) ? 'https://spl.kcp.co.kr' : 'https://stg-spl.kcp.co.kr');
 const payEnabled = (env) => !!env.KCP_SITE_CD;
+const retUrl = (origin) => `${origin}/api/reserve/pay/return`;
+
+// 모바일 거래등록 → approval_key, PayUrl
+async function kcpRegister(env, origin, code, amount, goodName) {
+  const resp = await fetch(`${kcpApi(env)}/std/tradeReg/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+    body: JSON.stringify({
+      site_cd: env.KCP_SITE_CD,
+      kcp_cert_info: env.KCP_CERT_INFO,
+      ordr_idxx: code,
+      good_mny: String(amount),
+      good_name: goodName,
+      pay_method: 'CARD',
+      Ret_URL: retUrl(origin),
+      escw_used: 'N',
+      user_agent: '',
+    }),
+  });
+  const k = await resp.json().catch(() => null);
+  if (!k || k.Code !== '0000' || !k.approvalKey || !k.PayUrl)
+    throw new Error(`trade register fail [${k && k.Code}] ${k && k.Message}`);
+  return { approval_key: k.approvalKey, pay_url: k.PayUrl, trace_no: k.traceNo || '' };
+}
+
+// 결제 승인 (PC·모바일 공통) → 예약 확정
+async function approvePay(db, env, code, enc) {
+  const r = await db.prepare('SELECT * FROM reservations WHERE reservation_code=?').bind(code).first();
+  if (!r) return { status: 404, error: '예약을 찾을 수 없습니다.' };
+  if (r.status === 'confirmed') return { r };
+  if (!(r.status === 'pending' || (r.status === 'cancelled' && r.cancelled_by === 'system')))
+    return { status: 409, error: '결제할 수 없는 예약입니다.' };
+  if (!env.KCP_SITE_CD || !env.KCP_CERT_INFO)
+    return { status: 500, error: '결제 승인 설정이 완료되지 않았습니다. 고객센터로 문의해 주세요.' };
+  if (!enc.enc_data || !enc.enc_info || !enc.tran_cd)
+    return { status: 400, error: '결제 정보가 올바르지 않습니다.' };
+
+  let k = null;
+  try {
+    const resp = await fetch(`${kcpApi(env)}/gw/enc/v1/payment`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({
+        tran_cd: String(enc.tran_cd),
+        site_cd: env.KCP_SITE_CD,
+        kcp_cert_info: env.KCP_CERT_INFO,
+        enc_data: String(enc.enc_data),
+        enc_info: String(enc.enc_info),
+        ordr_mony: String(r.amount),
+        pay_type: 'PACA',
+        ordr_no: code,
+      }),
+    });
+    k = await resp.json();
+  } catch (e) {
+    console.error('kcp approve fetch error', code, e);
+    return { status: 502, error: '결제 승인 서버에 연결하지 못했습니다. 잠시 후 예약조회에서 상태를 확인해 주세요.' };
+  }
+
+  if (!k || k.res_cd !== '0000') {
+    console.error('kcp approve fail', code, k && k.res_cd, k && k.res_msg);
+    return { status: 402, error: `결제가 승인되지 않았습니다. [${(k && k.res_cd) || '-'}] ${(k && k.res_msg) || ''}` };
+  }
+  if (Number(k.amount) !== Number(r.amount)) {
+    console.error('kcp amount mismatch', code, k.tno, k.amount, r.amount);
+    return { status: 409, error: `결제 금액이 맞지 않습니다. 고객센터로 문의해 주세요. (거래번호 ${k.tno})` };
+  }
+
+  try {
+    await db.prepare(
+      `UPDATE reservations
+       SET status='confirmed', pay_tno=?, pay_method='card', paid_at=?,
+           cancelled_at=NULL, cancelled_by=NULL, cancel_reason=NULL
+       WHERE id=? AND status!='confirmed'`
+    ).bind(String(k.tno || ''), nowIso(), r.id).run();
+  } catch (e) {
+    console.error('confirm after pay error', code, k.tno, e);
+    return { status: 500, error: `결제는 완료되었지만 예약 확정 중 문제가 생겼습니다. 고객센터로 문의해 주세요. (거래번호 ${k.tno})` };
+  }
+  return { r };
+}
+
+const cancelPending = (db, code, reason) => db.prepare(
+  `UPDATE reservations SET status='cancelled', cancelled_at=?, cancelled_by='system', cancel_reason=?
+   WHERE reservation_code=? AND status='pending'`
+).bind(nowIso(), reason, code).run();
 
 // ---------- DB ----------
 const getRule = (db) =>
@@ -166,7 +255,7 @@ async function handleSlots(db, url) {
   return json({ slots: await dailySlots(db, rule, loc, date, info), memo: info.memo, closedMsg: notOpenMsg(loc) });
 }
 
-async function handleSubmit(db, env, request) {
+async function handleSubmit(db, env, request, url) {
   let b;
   try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
 
@@ -227,7 +316,9 @@ async function handleSubmit(db, env, request) {
   const price = Number(loc.price) || 0;
   const amount = loc.kind === 'course' ? price : price * people;
   const paid = amount > 0;
+  const mobile = b.device === 'mobile';
   if (paid && !payEnabled(env)) return json({ error: '결제 준비 중입니다. 잠시 후 다시 시도해 주세요.' }, 503);
+  if (paid && mobile && !env.KCP_CERT_INFO) return json({ error: '모바일 결제 준비 중입니다. PC에서 결제해 주세요.' }, 503);
 
   // 같은 사람이 결제하지 않고 남긴 결제대기 예약은 정리 (다시 시도할 수 있게)
   await db.prepare(
@@ -239,7 +330,8 @@ async function handleSubmit(db, env, request) {
   const status = paid ? 'pending' : 'confirmed';
   const expires = paid ? now + HOLD_MIN * 60000 : null;
 
-  for (let i = 0; i < 3; i++) {
+  let created = null;
+  for (let i = 0; i < 3 && !created; i++) {
     const code = makeCode();
     const token = randToken();
     try {
@@ -257,32 +349,8 @@ async function handleSubmit(db, env, request) {
              date, dateEnd, slot.start_time, slot.end_time, name, phone,
              rec.email, rec.birth, rec.address, people, rec.sName, rec.sBirth, rec.sNote,
              status, amount, expires, now).run();
-
       if (!r.meta.changes) return json({ error: '선택한 회차의 정원이 마감되었습니다.' }, 409);
-
-      const ticket = {
-        location: loc.name, time_slot: timeLabel, date, date_end: dateEnd,
-        start_time: slot.start_time, end_time: slot.end_time,
-        people, name, student_name: rec.sName, amount,
-      };
-
-      if (!paid) return json({ ok: true, code, qr_token: token, ticket });
-
-      return json({
-        ok: true, code,
-        pay: {
-          mode: kcpLive(env) ? 'live' : 'test',
-          site_cd: env.KCP_SITE_CD,
-          site_name: env.KCP_SITE_NAME || 'KNY KIDSPLAY',
-          ordr_idxx: code,
-          good_name: clip(`${loc.name} ${timeLabel}`, 40),
-          good_mny: String(amount),
-          buyr_name: name,
-          buyr_tel2: phone,
-          buyr_mail: rec.email || '',
-          hold_min: HOLD_MIN,
-        },
-      });
+      created = { code, token };
     } catch (e) {
       const m = String(e && e.message || e);
       if (m.includes('reservation_code') || m.includes('qr_token')) continue;
@@ -291,67 +359,88 @@ async function handleSubmit(db, env, request) {
       return json({ error: '저장 중 오류가 발생했습니다.' }, 500);
     }
   }
-  return json({ error: '잠시 후 다시 시도해 주세요.' }, 500);
+  if (!created) return json({ error: '잠시 후 다시 시도해 주세요.' }, 500);
+  const { code, token } = created;
+
+  const ticket = {
+    location: loc.name, time_slot: timeLabel, date, date_end: dateEnd,
+    start_time: slot.start_time, end_time: slot.end_time,
+    people, name, student_name: rec.sName, amount,
+  };
+  if (!paid) return json({ ok: true, code, qr_token: token, ticket });
+
+  const pay = {
+    mode: kcpLive(env) ? 'live' : 'test',
+    site_cd: env.KCP_SITE_CD,
+    site_name: env.KCP_SITE_NAME || 'KNY KIDSPLAY',
+    ordr_idxx: code,
+    good_name: clip(`${loc.name} ${timeLabel}`, 40),
+    good_mny: String(amount),
+    buyr_name: name,
+    buyr_tel2: phone,
+    buyr_mail: rec.email || '',
+    hold_min: HOLD_MIN,
+  };
+
+  if (mobile) {
+    try {
+      Object.assign(pay, await kcpRegister(env, url.origin, code, amount, pay.good_name), { ret_url: retUrl(url.origin) });
+    } catch (e) {
+      console.error('kcp register error', code, e && e.message);
+      await cancelPending(db, code, '결제 준비 실패');
+      return json({ error: '결제창을 준비하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, 502);
+    }
+  }
+  return json({ ok: true, code, pay });
 }
 
-// KCP 결제 승인 → 예약 확정
+// PC 결제창 결과 → 승인
 async function handleApprove(db, env, request) {
   let b;
   try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
   const code = clip(b.code, 20).toUpperCase();
-  if (!/^KY\d{6}[A-Z0-9]{6}$/.test(code) || !b.enc_data || !b.enc_info || !b.tran_cd)
-    return json({ error: '결제 정보가 올바르지 않습니다.' }, 400);
+  if (!CODE_RE.test(code)) return json({ error: '결제 정보가 올바르지 않습니다.' }, 400);
+  const a = await approvePay(db, env, code, { enc_data: b.enc_data, enc_info: b.enc_info, tran_cd: b.tran_cd });
+  if (a.error) return json({ error: a.error }, a.status || 500);
+  return json({ ok: true, code, qr_token: a.r.qr_token, ticket: ticketOf(a.r) });
+}
 
-  const r = await db.prepare('SELECT * FROM reservations WHERE reservation_code=?').bind(code).first();
-  if (!r) return json({ error: '예약을 찾을 수 없습니다.' }, 404);
-  if (r.status === 'confirmed') return json({ ok: true, code, qr_token: r.qr_token, ticket: ticketOf(r) });
-  if (!(r.status === 'pending' || (r.status === 'cancelled' && r.cancelled_by === 'system')))
-    return json({ error: '결제할 수 없는 예약입니다.' }, 409);
-  if (!env.KCP_SITE_CD || !env.KCP_CERT_INFO)
-    return json({ error: '결제 승인 설정이 완료되지 않았습니다. 고객센터로 문의해 주세요.' }, 500);
-
-  let k = null;
+// 모바일 결제 후 돌아오는 주소 → 승인 → 예약 화면으로 이동
+async function handleReturn(db, env, request, url) {
+  const back = (h) => Response.redirect(`${url.origin}/reserve#${h}`, 303);
+  const fail = (m) => back('pay=fail&m=' + encodeURIComponent(m));
   try {
-    const resp = await fetch(`${kcpApi(env)}/gw/enc/v1/payment`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({
-        tran_cd: String(b.tran_cd),
-        site_cd: env.KCP_SITE_CD,
-        kcp_cert_info: env.KCP_CERT_INFO,
-        enc_data: String(b.enc_data),
-        enc_info: String(b.enc_info),
-        ordr_mony: String(r.amount),
-        pay_type: 'PACA',
-        ordr_no: code,
-      }),
-    });
-    k = await resp.json();
-  } catch (e) {
-    console.error('kcp approve fetch error', e);
-    return json({ error: '결제 승인 서버에 연결하지 못했습니다. 잠시 후 예약조회에서 상태를 확인해 주세요.' }, 502);
-  }
+    const f = await request.formData();
+    const g = (n) => String(f.get(n) || '');
+    const code = (g('param_opt_1') || g('ordr_idxx')).trim().toUpperCase();
+    if (!CODE_RE.test(code)) return fail('결제 정보가 올바르지 않습니다.');
 
-  if (!k || k.res_cd !== '0000') {
-    console.error('kcp approve fail', code, k && k.res_cd, k && k.res_msg);
-    return json({ error: `결제가 승인되지 않았습니다. [${(k && k.res_cd) || '-'}] ${(k && k.res_msg) || ''}` }, 402);
-  }
-  if (Number(k.amount) !== Number(r.amount)) {
-    console.error('kcp amount mismatch', code, k.tno, k.amount, r.amount);
-    return json({ error: `결제 금액이 맞지 않습니다. 고객센터로 문의해 주세요. (거래번호 ${k.tno})` }, 409);
-  }
+    const resCd = g('res_cd');
+    if (resCd !== '0000') {
+      await cancelPending(db, code, '결제 미완료');
+      return resCd === '3001' ? back('pay=cancel') : fail(`[${resCd || '-'}] ${g('res_msg')}`);
+    }
 
-  try {
-    await db.prepare(
-      `UPDATE reservations
-       SET status='confirmed', pay_tno=?, pay_method='card', paid_at=?,
-           cancelled_at=NULL, cancelled_by=NULL, cancel_reason=NULL
-       WHERE id=? AND status!='confirmed'`
-    ).bind(String(k.tno || ''), nowIso(), r.id).run();
+    const a = await approvePay(db, env, code, { enc_data: g('enc_data'), enc_info: g('enc_info'), tran_cd: g('tran_cd') });
+    if (a.error) return fail(a.error);
+    return back(`pay=ok&c=${code}&t=${encodeURIComponent(a.r.qr_token)}`);
   } catch (e) {
-    console.error('confirm after pay error', code, k.tno, e);
-    return json({ error: `결제는 완료되었지만 예약 확정 중 문제가 생겼습니다. 고객센터로 문의해 주세요. (거래번호 ${k.tno})` }, 500);
+    console.error('pay return error', e);
+    return fail('결제 처리 중 오류가 발생했습니다. 예약조회에서 상태를 확인해 주세요.');
   }
+}
+
+// 결제 완료 후 예약증 (예약번호 + QR 토큰이 모두 맞아야 함)
+async function handleTicket(db, request) {
+  let b;
+  try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
+  const code = clip(b.code, 20).toUpperCase();
+  const token = clip(b.token, 64);
+  if (!CODE_RE.test(code) || !token) return json({ error: '예약 정보를 확인해 주세요.' }, 400);
+  const r = await db.prepare(
+    "SELECT * FROM reservations WHERE reservation_code=? AND qr_token=? AND status='confirmed'"
+  ).bind(code, token).first();
+  if (!r) return json({ error: '예약을 찾을 수 없습니다. 예약조회에서 확인해 주세요.' }, 404);
   return json({ ok: true, code, qr_token: r.qr_token, ticket: ticketOf(r) });
 }
 
@@ -393,7 +482,7 @@ async function handleCancel(db, request) {
   const name = clip(b.name, 30);
   const phone = clip(b.phone, 20).replace(/\D/g, '');
   const code = clip(b.code, 20).toUpperCase();
-  if (!name || !/^01\d{8,9}$/.test(phone) || !/^KY\d{6}[A-Z0-9]{6}$/.test(code))
+  if (!name || !/^01\d{8,9}$/.test(phone) || !CODE_RE.test(code))
     return json({ error: '예약 정보를 확인해 주세요.' }, 400);
 
   const r = await db.prepare(
@@ -425,13 +514,16 @@ export async function onRequest({ request, env, params }) {
   if (!db) return json({ error: 'DB 연결(DB 바인딩)이 설정되지 않았습니다.' }, 500);
   const url = new URL(request.url);
   const path = [].concat(params.path || []).join('/');
+  const m = request.method;
   try {
-    if (request.method === 'GET'  && path === 'config')      return await handleConfig(db, env);
-    if (request.method === 'GET'  && path === 'slots')       return await handleSlots(db, url);
-    if (request.method === 'POST' && path === 'submit')      return await handleSubmit(db, env, request);
-    if (request.method === 'POST' && path === 'pay/approve') return await handleApprove(db, env, request);
-    if (request.method === 'POST' && path === 'lookup')      return await handleLookup(db, request);
-    if (request.method === 'POST' && path === 'cancel')      return await handleCancel(db, request);
+    if (m === 'GET'  && path === 'config')      return await handleConfig(db, env);
+    if (m === 'GET'  && path === 'slots')       return await handleSlots(db, url);
+    if (m === 'POST' && path === 'submit')      return await handleSubmit(db, env, request, url);
+    if (m === 'POST' && path === 'pay/approve') return await handleApprove(db, env, request);
+    if (m === 'POST' && path === 'pay/return')  return await handleReturn(db, env, request, url);
+    if (m === 'POST' && path === 'ticket')      return await handleTicket(db, request);
+    if (m === 'POST' && path === 'lookup')      return await handleLookup(db, request);
+    if (m === 'POST' && path === 'cancel')      return await handleCancel(db, request);
     return json({ error: 'Not found' }, 404);
   } catch (e) {
     console.error('reserve api error', e);
