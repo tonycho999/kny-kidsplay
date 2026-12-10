@@ -136,7 +136,8 @@
           </div>
           <div class="rv-field">
             <label for="birth">예약자 생년월일</label>
-            <input type="date" id="birth">
+            <input type="text" id="birth" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="숫자 8자리 (예: 19850315)">
+            <p class="rv-hint">숫자만 입력하면 1985-03-15 형식으로 자동 변환됩니다.</p>
           </div>
           <div class="rv-field">
             <label>주소 <span style="font-weight:normal;color:#c0392b;">(서산시 관내 주소만 가능)</span></label>
@@ -478,6 +479,23 @@
     $('date').addEventListener('change', loadSlots);
     $('phone').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
 
+        // 생년월일 직접 입력: 숫자만 받아서 YYYY-MM-DD로 자동 변환
+    function fmtBirth(v) {
+      const d = String(v).replace(/\D/g, '').slice(0, 8);
+      if (d.length <= 4) return d;
+      if (d.length <= 6) return `${d.slice(0, 4)}-${d.slice(4)}`;
+      return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`;
+    }
+    function validBirth(s) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+      const [y, m, d] = s.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+        && y >= 1900 && s <= todayKST();
+    }
+    $('birth').addEventListener('input', (e) => { e.target.value = fmtBirth(e.target.value); });
+
+
     // ---------- 주소 검색 ----------
     function openAddr() {
       if (!window.daum || !window.daum.Postcode) { alert('주소 검색을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'); return; }
@@ -520,8 +538,9 @@
       Object.assign(body, { name, phone, email });
 
       if (!course) {
-        const birth = $('birth').value, a1 = $('address1').value.trim();
+        const birth = $('birth').value.trim(), a1 = $('address1').value.trim();
         if (!birth) return alert('예약자 생년월일을 입력해 주세요.');
+        if (!validBirth(birth)) return alert('예약자 생년월일을 확인해 주세요.\n숫자 8자리로 입력해 주세요. (예: 19850315)');
         if (!a1) return alert('[주소 검색]으로 주소를 입력해 주세요.');
         if (SEOSAN_ADDRESS_CHECK && !a1.includes('서산'))
           return alert('서산시 관내 거주자만 예약할 수 있습니다.\n주소를 확인해 주세요.');
