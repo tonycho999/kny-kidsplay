@@ -34,6 +34,13 @@ const clip = (v, n = 100) => String(v ?? '').trim().slice(0, n);
 const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 const isPassKind = (k) => k === 'pass' || k === 'season';
 
+// 강습 마감: 기수 시작일 직전 금요일 18:00 (KST)
+function courseDeadline(termStart) {
+  const d = new Date(`${termStart}T00:00:00Z`);
+  do { d.setUTCDate(d.getUTCDate() - 1); } while (d.getUTCDay() !== 5);
+  return kst(d.toISOString().slice(0, 10), '18:00');
+}
+
 // ---------- 랜덤 값 ----------
 function randToken() {
   const b = crypto.getRandomValues(new Uint8Array(24));
@@ -192,8 +199,8 @@ const isClosed = (set, s) =>
 // 판매 마감: 일반·강습은 시작 N분 전, 자유이용권·시즌권은 종료 60분 전
 function slotState(s, date, rule, closed, kind) {
   if (closed && isClosed(closed, s)) return 'closed';
-  const lim = isPassKind(kind)
-    ? kst(date, s.end_time) - PASS_CUTOFF_MIN * 60000
+  const lim = kind === 'course' ? courseDeadline(date)
+    : isPassKind(kind) ? kst(date, s.end_time) - PASS_CUTOFF_MIN * 60000
     : kst(date, s.start_time) - (rule.book_cutoff_min || 0) * 60000;
   if (Date.now() >= lim) return 'past';
   if (s.remain <= 0) return 'full';
@@ -302,7 +309,7 @@ async function handleSubmit(db, env, request, url) {
   const om = notOpenMsg(loc);
   if (om) return json({ error: om }, 403);
   if (b.agree !== true) return json({ error: '개인정보 수집 및 이용에 동의해 주세요.' }, 400);
-  if (b.seosan_agree !== true) return json({ error: '서산시 관내 거주자 확인 사항에 동의해 주세요.' }, 400);
+  if (loc.kind === 'course' && b.seosan_agree !== true) return json({ error: '서산시 관내 거주자 확인 사항에 동의해 주세요.' }, 400);
 
   const slot = await db.prepare('SELECT * FROM time_slots WHERE id=? AND location_id=? AND is_active=1')
     .bind(Number(b.slot_id) || 0, loc.id).first();
@@ -351,8 +358,8 @@ async function handleSubmit(db, env, request, url) {
   }
 
   // 판매 마감 검사
-  const limit = isPassKind(loc.kind)
-    ? kst(dateEnd, slot.end_time) - PASS_CUTOFF_MIN * 60000
+  const limit = loc.kind === 'course' ? courseDeadline(date)
+    : isPassKind(loc.kind) ? kst(dateEnd, slot.end_time) - PASS_CUTOFF_MIN * 60000
     : kst(date, slot.start_time) - (rule.book_cutoff_min || 0) * 60000;
   if (Date.now() >= limit) return json({ error: '예약이 마감되었습니다.' }, 409);
 
