@@ -154,6 +154,8 @@
         <h3 style="margin-top:18px;">3. 동의</h3>
         <div class="rv-privacy" id="privacyText"></div>
         <label class="rv-agree"><input type="checkbox" id="agree"><span>개인정보 수집 및 이용에 동의합니다. <b>(필수)</b></span></label>
+        <label class="rv-agree" id="seosanRow"><input type="checkbox" id="seosanAgree"><span>수강생이 서산시 관내 거주자임을 확인합니다. 관외 거주자로 확인되면 신청이 취소될 수 있습니다. <b>(필수)</b></span></label>
+
 
         <div class="rv-amount" id="amountBox" hidden><span>결제 금액</span><span id="amountText">0원</span></div>
         <p class="rv-hint" id="payNote" hidden>신용카드로 결제합니다. 결제가 끝나야 예약이 확정되며, 결제창을 연 뒤 15분 안에 결제하지 않으면 자리가 풀립니다.</p>
@@ -350,14 +352,17 @@
       let box = '';
       if (course) {
         box = `🎓 <b>접수 대상: ${dot(AGE_MIN)} ~ ${dot(AGE_MAX)} 출생자</b><br>` +
-              `📍 <b>서산시 관내 거주자</b>만 접수할 수 있습니다.<br>` +
+              `📍 <b>서산시 관내 거주자만 접수할 수 있습니다.</b><br>` +
+              `⏰ <b>예약 마감: 각 기수 시작 전 금요일 오후 6시</b><br>` +
+              `⚠️ 선착순 접수이니 신중하게 신청·결제해 주세요.<br>` +
+              `💳 <b>결제 후 환불 불가합니다.</b><br>` +
+              `☎️ 강습 문의 <a href="tel:0416603980"><b>041-660-3980</b></a> (궁금한 사항은 전화 문의 후 신청 요망)<br>` +
               `📅 기수별 ${COURSE_LESSONS}회 강습 (1회 50분) · 교실 시간마다 초급반 / 중급반 운영<br>` +
-              `⛸️ 중급반은 초보자 신청 불가 (양발 밀고 팔 젓기 주행 가능자만)<br>` +
-              `수강생 1명당 1건씩 신청해 주세요. 반 정원이 차면 접수가 끝납니다.`;
+              `⛸️ 중급반은 초보자 신청 불가 (양발 밀고 팔 젓기 주행 가능자만)`;
       } else if (isSeason()) {
-        box = `🎫 <b>시즌 이용권: ${dot(R.start_date)} ~ ${dot(R.end_date)}</b><br>` +
-              `운영기간 중 <b>매일 1회</b> 입장할 수 있습니다. (휴장일 제외)<br>` +
-              `1인 1매이며, 입장할 때 <b>신분증으로 본인 확인</b>을 할 수 있습니다.`;
+        box = `🎫 <b>시즌 이용권: ${dot(R.start_date)} ~ ${dot(R.end_date)}</b> (1인 1매)<br>` +
+              `🪪 결제 후 <b>신분증으로 본인 확인</b> → 강사실에서 시즌권을 제작해 착용합니다.<br>` +
+              `🚫 <b>양도 시 폐기합니다.</b>`;
       } else if (isPass()) {
         box = `🎟️ <b>일일 자유이용권</b>: 선택한 날 운영시간 동안 이용할 수 있습니다.<br>` +
               `입장은 <b>하루 1회</b>입니다.`;
@@ -374,10 +379,12 @@
       $('stepSlotTitle').textContent = course ? '1. 기수와 교실(반) 선택'
         : isSeason() ? '1. 시즌 이용권 선택'
         : isPass() ? '1. 이용일 선택' : '1. 날짜와 회차 선택';
-      $('cutoffNote').textContent = course ? `※ 각 기수의 첫 수업 시작 ${CUTOFF_MIN}분 전에 접수가 마감됩니다.`
+      $('cutoffNote').textContent = course ? '※ 각 기수 시작 전 금요일 오후 6시에 접수가 마감됩니다.'
         : isSeason() ? `※ 시즌 마지막 날 운영 종료 ${PASS_CUTOFF_MIN}분 전까지 판매합니다.`
         : isPass() ? `※ 당일 운영 종료 ${PASS_CUTOFF_MIN}분 전까지 판매합니다.`
-        : `※ 예약은 회차 시작 ${CUTOFF_MIN}분 전에 마감됩니다.`;
+        : '';
+      $('seosanRow').hidden = !course;
+      if (!course) $('seosanAgree').checked = false;
 
       $('dateField').hidden = noDate();
       $('courseFields').hidden = !course;
