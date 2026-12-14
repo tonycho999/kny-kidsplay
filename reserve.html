@@ -250,7 +250,7 @@
     const AGE_MAX = '2020-12-31';
     const CUTOFF_MIN = 20;          // 일반·강습: 시작 몇 분 전 마감
     const PASS_CUTOFF_MIN = 60;     // 자유이용권·시즌권: 종료 몇 분 전 마감
-    const SEOSAN_ADDRESS_CHECK = true;
+    const SEOSAN_ADDRESS_CHECK = false;
     const COURSE_LESSONS = 4;
     const KCP_JS = {
       test: 'https://testspay.kcp.co.kr/plugin/kcp_spay_hub.js',
@@ -459,7 +459,7 @@
           $('slotMsg').textContent = d.reason || '선택할 수 있는 항목이 없습니다.';
         } else {
           $('slotMsg').textContent = isSeason()
-            ? `📅 이용기간: ${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)} (기간 중 매일 1회 입장)`
+            ? `📅 이용기간: ${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)}`
             : (d.memo ? `📌 ${d.memo}` : '');
           if (course) renderCourse(); else renderDaily();
           // 항목이 1개뿐이면(자유이용권·시즌권) 자동 선택
@@ -635,7 +635,7 @@
       }
 
       if (!body.agree) return alert('개인정보 수집 및 이용에 동의해 주세요.');
-      if (!body.seosan_agree) return alert('서산시 관내 거주자 확인에 동의해 주세요.');
+      if (course && !body.seosan_agree) return alert('서산시 관내 거주자 확인에 동의해 주세요.');
 
       const a = amount();
       const what = course
