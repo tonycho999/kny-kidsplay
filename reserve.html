@@ -537,27 +537,15 @@
       });
 
       const classHtml = [...rows].sort((a, b) => a[0].localeCompare(b[0])).map(([st, list]) => {
-        // 레벨(초급반/중급반)별로 묶고, 그 안에서 A/B 순서
-        const lv = new Map();
-        list.forEach((s) => {
-          const n = lvName(s);
-          if (!lv.has(n)) lv.set(n, []);
-          lv.get(n).push(s);
-        });
-        const lvHtml = [...lv].sort((a, b) => lvOrder(a[0]) - lvOrder(b[0])).map(([n, arr]) => {
-          const btns = arr.sort((a, b) => subName(a).localeCompare(subName(b))).map((s) => {
-            const ok = s.state === 'open' && !blocked;
-            const label = subName(s) ? `${subName(s)}반` : n;
-            const sub = s.state === 'open' ? `잔여 ${s.remain}/${s.capacity}명` : (STATE[s.state] || '예약불가');
-            return `<button type="button" class="rv-slot" data-id="${s.id}" ${ok ? '' : 'disabled'}>
-                      <b>${esc(label)}</b>${esc(sub)}
-                    </button>`;
-          }).join('');
-          return `<div class="rv-lv-row"><span class="rv-lv-name">${esc(n.replace('반', ''))}</span>${btns}</div>`;
+        const btns = list.sort((a, b) => lvOrder(a.round_label) - lvOrder(b.round_label)).map((s) => {
+          const ok = s.state === 'open' && !blocked;
+          return `<button type="button" class="rv-slot" data-id="${s.id}" ${ok ? '' : 'disabled'}>
+                    <b>${esc(s.round_label)}</b>${esc(subText(s))}<br><small style="color:#777;">A·B반 각 15명</small>
+                  </button>`;
         }).join('');
         return `<div class="rv-class">
                   <div class="rv-class-time"><b>${esc(classLabel(st))}</b>${esc(st)} ~ ${esc(list[0].end_time)}</div>
-                  <div class="rv-class-lv">${lvHtml}</div>
+                  <div class="rv-class-lv"><div class="rv-lv-row">${btns}</div></div>
                 </div>`;
       }).join('');
 
