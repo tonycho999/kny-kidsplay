@@ -591,7 +591,6 @@ export async function onRequest({ request, env, params }) {
     if (m === 'POST' && path === 'pay/return')  return await handleReturn(db, env, request, url);
     if (m === 'POST' && path === 'ticket')      return await handleTicket(db, request);
     if (m === 'POST' && path === 'lookup')      return await handleLookup(db, request);
-    if (m === 'POST' && path === 'cancel')      return await handleCancel(db, request);
     return json({ error: 'Not found' }, 404);
   } catch (e) {
     console.error('reserve api error', e);
