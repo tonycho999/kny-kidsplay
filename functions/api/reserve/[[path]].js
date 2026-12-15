@@ -328,7 +328,14 @@ async function handleSubmit(db, env, request, url) {
     if (!sName || !isDate(sBirth)) return json({ error: '수강생 이름과 생년월일을 확인해 주세요.' }, 400);
     if (sBirth < '2014-01-01' || sBirth > '2020-12-31')
       return json({ error: '강습 대상 연령(2014.01.01 ~ 2020.12.31 출생자)이 아닙니다.' }, 400);
-    rec = { email: clip(b.email, 100) || null, birth: null, address: null, sName, sBirth, sNote: clip(b.student_note, 300) || null };
+        const ca1 = clip(b.address1, 200), ca2 = clip(b.address2, 200), cpc = clip(b.postcode, 10);
+    if (!ca1 || !ca2) return json({ error: '주소와 상세주소를 입력해 주세요.' }, 400);
+    if (!ca1.includes('서산')) return json({ error: '강습은 서산시 관내 거주자만 신청할 수 있습니다.' }, 400);
+    rec = {
+      email: clip(b.email, 100) || null, birth: null,
+      address: [cpc && `[${cpc}]`, ca1, ca2].filter(Boolean).join(' '),
+      sName, sBirth, sNote: clip(b.student_note, 300) || null,
+    };
   } else {
     if (loc.kind === 'season') {
       date = rule.start_date; dateEnd = rule.end_date;
