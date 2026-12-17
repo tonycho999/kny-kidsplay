@@ -346,7 +346,7 @@ async function handleSubmit(db, env, request, url) {
       if (!['all', info.type].includes(slot.day_type) || (info.openAfter && slot.start_time < info.openAfter))
         return json({ error: '선택한 날짜에 운영하지 않는 회차입니다.' }, 400);
       if (isClosed(await closedSlots(db, loc, date), slot))
-        return json({ error: '운영이 중단된 회차입니다.' }, 409);
+        return json({ error: '예약할 수 없는 회차입니다.' }, 409);
     }
 
     people = Number(b.people);
