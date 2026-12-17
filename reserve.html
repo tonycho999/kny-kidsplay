@@ -479,6 +479,7 @@
         } else {
           $('slotMsg').textContent = isSeason()
             ? `📅 이용기간: ${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)}`
+            : isPass() ? `이용할 시설을 선택해 주세요.${d.memo ? ' 📌 ' + d.memo : ''}`
             : (d.memo ? `📌 ${d.memo}` : '');
           if (course) renderCourse(); else renderDaily();
           // 항목이 1개뿐이면(자유이용권·시즌권) 자동 선택
@@ -632,7 +633,7 @@
       if (blocked || paying) return;
       const course = prog.kind === 'course';
       const s = slots.find((x) => x.id === slotId);
-      if (!s) return alert(course ? '기수와 교실(반)을 선택해 주세요.' : isSeason() ? '시즌 이용권을 선택해 주세요.' : '회차를 선택해 주세요.');
+            if (!s) return alert(course ? '기수와 교실(반)을 선택해 주세요.' : isSeason() ? '시즌 이용권을 선택해 주세요.' : isPass() ? '이용할 시설을 선택해 주세요.' : '회차를 선택해 주세요.');
 
       const body = {
         program_id: prog.id, slot_id: s.id, device: IS_MOBILE ? 'mobile' : 'pc',
