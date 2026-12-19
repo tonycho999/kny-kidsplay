@@ -147,14 +147,6 @@
             <input type="text" id="birth" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="숫자 8자리 (예: 19850315)">
             <p class="rv-hint">숫자만 입력하면 1985-03-15 형식으로 자동 변환됩니다.</p>
           </div>
-          <div class="rv-field">
-            <label for="addrShort">주소 <span style="font-weight:normal;color:#777;">(시·읍면동까지만)</span></label>
-            <div class="rv-row">
-              <input type="text" id="addrShort" readonly placeholder="[주소 검색]을 눌러주세요">
-              <button type="button" id="btnAddrShort">주소 검색</button>
-            </div>
-            <p class="rv-hint">상세주소는 받지 않습니다. 검색한 주소에서 시·읍면동만 저장됩니다. (예: 충남 서산시 음암면)</p>
-          </div>
         </div>
 
         <!-- 강습: 상세주소까지 -->
@@ -375,7 +367,7 @@
               `⚠️ 선착순 접수이니 신중하게 신청·결제해 주세요.<br>` +
               `💳 <b>결제 후 환불 불가합니다.</b><br>` +
               `☎️ 강습 문의 <a href="tel:0416603980"><b>041-660-3980</b></a> (궁금한 사항은 전화 문의 후 신청 요망)<br>` +
-              `📅 기수별 ${COURSE_LESSONS}회 강습 (1회 50분) · 교실 시간마다 초급반 A·B / 중급반 A·B (A·B반 각 15명 분반 수업)<br>` +
+              `📅 기수별 ${COURSE_LESSONS}회 강습 (1회 50분) · 교실 시간마다 초급반 30명 / 중급반 30명 (A·B반 각 15명 분반 수업)<br>` +
               `🚫 <b>합반·폐강 기준</b> : 각 교실(기수별) 7인 미만 접수시 합반 또는 폐강 가능<br>` +
               `⛸️ 중급반은 초보자 신청 불가 (양발 밀고 팔 젓기 주행 가능자만)`;
       } else if (isSeason()) {
@@ -575,7 +567,7 @@
 
       $('slots').innerHTML =
         `<p class="rv-sub">① 기수 선택 (기수별 ${COURSE_LESSONS}회 강습)</p><div class="rv-terms">${termHtml}</div>` +
-        `<p class="rv-sub">② 교실 시간과 반 선택 (반별 정원 15명)</p>${classHtml}`;
+        `<p class="rv-sub">② 교실 시간과 반 선택 (반별 정원 30명)</p>${classHtml}`;
     }
 
     $('slots').addEventListener('click', (e) => {
