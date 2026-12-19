@@ -6,7 +6,6 @@
 //   POST /api/reserve/pay/return    모바일 결제 후 KCP가 돌려보내는 주소 (form POST)
 //   POST /api/reserve/ticket        { code, token } → 결제 완료 후 예약증
 //   POST /api/reserve/lookup        { name, phone }
-//   POST /api/reserve/cancel        { code, name, phone }
 //
 // locations.kind
 //   daily  : 아이스링크·튜브 (날짜 + 회차)
