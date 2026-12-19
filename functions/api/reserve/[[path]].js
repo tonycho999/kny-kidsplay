@@ -353,14 +353,10 @@ async function handleSubmit(db, env, request, url) {
     if (!Number.isInteger(people) || people < 1 || people > loc.max_people)
       return json({ error: `인원은 1~${loc.max_people}명까지 가능합니다.` }, 400);
 
-    const email = clip(b.email, 100), birth = clip(b.birth, 10), a1 = clip(b.address1, 200);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !isDate(birth) || birth > todayKST() || !a1)
-      return json({ error: '이메일, 생년월일, 주소를 확인해 주세요.' }, 400);
-    const pc = clip(b.postcode, 10);
-    rec = {
-      email, birth, address: [pc && `[${pc}]`, a1, clip(b.address2, 200)].filter(Boolean).join(' '),
-      sName: null, sBirth: null, sNote: null,
-    };
+    const email = clip(b.email, 100), birth = clip(b.birth, 10);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !isDate(birth) || birth > todayKST())
+      return json({ error: '이메일과 생년월일을 확인해 주세요.' }, 400);
+    rec = { email, birth, address: null, sName: null, sBirth: null, sNote: null };
     timeLabel = slot.slot_name;
   }
 
