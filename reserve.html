@@ -625,8 +625,6 @@
     }
     $('btnAddr').addEventListener('click', () => openAddr(true));
     $('address1').addEventListener('click', () => openAddr(true));
-    $('btnAddrShort').addEventListener('click', () => openAddr(false));
-    $('addrShort').addEventListener('click', () => openAddr(false));
 
     // ---------- 예약 신청 ----------
     $('form').addEventListener('submit', async (e) => {
@@ -663,14 +661,10 @@
         if (!a2) return alert('상세주소를 입력해 주세요.');
         Object.assign(body, { postcode: $('postcode').value, address1: a1, address2: a2 });
       } else {
-        const birth = $('birth').value.trim(), short = $('addrShort').value.trim();
+        const birth = $('birth').value.trim();
         if (!birth) return alert('예약자 생년월일을 입력해 주세요.');
         if (!validBirth(birth)) return alert('예약자 생년월일을 확인해 주세요.\n숫자 8자리로 입력해 주세요. (예: 19850315)');
-        if (!short) return alert('[주소 검색]으로 주소(시·읍면동)를 입력해 주세요.');
-        Object.assign(body, {
-          people: Number($('people').value), birth,
-          postcode: '', address1: short, address2: '',
-        });
+        Object.assign(body, { people: Number($('people').value), birth });
         if (!isSeason()) body.date = $('date').value;
       }
 
