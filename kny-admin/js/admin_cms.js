@@ -91,6 +91,13 @@ async function loadTabs() {
         try {
             const res = await fetch(tab.file + '?v=' + Date.now());
             box.innerHTML = await res.text();
+            function runScripts(box) {
+              box.querySelectorAll('script').forEach((old) => {
+               const s = document.createElement('script');
+                s.textContent = old.textContent;
+                old.replaceWith(s);
+          });
+        }
         } catch (e) { console.error('탭 로드 실패:', tab.file); }
     }
 
