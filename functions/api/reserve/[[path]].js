@@ -558,6 +558,14 @@ async function handleCancel(db, env, request) {
   if (paid && (!r.pay_tno || !env.KCP_PRIVATE_KEY || !env.KCP_CERT_INFO))
     return json({ error: '지금은 온라인 환불을 처리할 수 없습니다. 고객센터로 문의해 주세요.' }, 503);
 
+  if (paid) {
+    try { await kcpSign(env, 'check'); }
+    catch (e) {
+      console.error('kcp key error', e);
+      return json({ error: '지금은 온라인 환불을 처리할 수 없습니다. 고객센터로 문의해 주세요.' }, 503);
+    }
+  }
+
   const reason = paid ? '고객 취소 (환불 처리 중)' : r.status === 'pending' ? '결제 전 고객 취소' : '고객 취소';
   const lock = await db.prepare(
     `UPDATE reservations SET status='cancelled', cancelled_at=?, cancelled_by='customer', cancel_reason=?
@@ -573,7 +581,7 @@ async function handleCancel(db, env, request) {
     console.error('kcp cancel unknown', code, r.pay_tno, e);
     await db.prepare('UPDATE reservations SET cancel_reason=? WHERE id=?')
       .bind(`고객 취소 (환불 확인 필요, 거래번호 ${r.pay_tno})`, r.id).run();
-    return json({ error: `환불 결과를 확인하지 못했습니다. 고객센터로 문의해 주세요. (예약번호 ${code})` }, 502);
+    return json({ error: `환불 결과를 확인하지 못했습니다. 고객센터로 문의해 주세요. (예약번호 ${code})` }, 500);
   }
   if (!k || k.res_cd !== '0000') {
     console.error('kcp cancel fail', code, r.pay_tno, k && k.res_cd, k && k.res_msg);
@@ -611,9 +619,11 @@ export async function onRequest({ request, env, params }) {
         const k = await kcpCancel(env, '00000000000000', '연결 점검');
         return json({ step: 'kcp', ms: Date.now() - t0, res_cd: k.res_cd, res_msg: k.res_msg });
       } catch (e) {
-        return json({ step: 'error', ms: Date.now() - t0, error: String((e && e.message) || e) });
+        const head = (String(env.KCP_PRIVATE_KEY || '').match(/-----BEGIN ([^-]+)-----/) || [])[1] || '(없음)';
+        return json({ step: 'error', ms: Date.now() - t0, key_head: head, error: String((e && e.message) || e) });
       }
     }
+
     return json({ error: 'Not found' }, 404);
   } catch (e) {
     console.error('reserve api error', e);
