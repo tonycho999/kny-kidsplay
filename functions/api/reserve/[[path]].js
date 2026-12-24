@@ -131,16 +131,27 @@ async function kcpSign(env, text) {
 }
 
 async function kcpCancel(env, tno, reason) {
+  console.log('kcp cancel start', tno);
   const sign = await kcpSign(env, `${env.KCP_SITE_CD}^${tno}^STSC`);
-  const resp = await fetch(`${kcpApi(env)}/gw/mod/v1/cancel`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json; charset=utf-8' },
-    body: JSON.stringify({
-      site_cd: env.KCP_SITE_CD, kcp_cert_info: env.KCP_CERT_INFO, kcp_sign_data: sign,
-      tno: String(tno), mod_type: 'STSC', mod_desc: reason,
-    }),
-  });
-  return resp.json();
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const resp = await fetch(`${kcpApi(env)}/gw/mod/v1/cancel`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({
+        site_cd: env.KCP_SITE_CD, kcp_cert_info: env.KCP_CERT_INFO, kcp_sign_data: sign,
+        tno: String(tno), mod_type: 'STSC', mod_desc: reason,
+      }),
+      signal: ctl.signal,
+    });
+    const text = await resp.text();
+    console.log('kcp cancel resp', resp.status, text.slice(0, 500));
+    try { return JSON.parse(text); }
+    catch { throw new Error(`kcp non-json ${resp.status}: ${text.slice(0, 200)}`); }
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const cancelPending = (db, code, reason) => db.prepare(
