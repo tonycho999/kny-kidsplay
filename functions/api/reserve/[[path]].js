@@ -122,10 +122,90 @@ async function approvePay(db, env, code, enc) {
 }
 
 // KCP 카드 취소 서명 (site_cd^tno^STSC, SHA256withRSA)
+// ---------- KCP 개인키 읽기 (암호화 PKCS#8 / PKCS#8 / PKCS#1 모두 지원) ----------
+const derHex = (b, n) => Array.from(b.slice(n.start, n.end), (x) => x.toString(16).padStart(2, '0')).join('');
+const derInt = (b, n) => { let v = 0; for (let i = n.start; i < n.end; i++) v = v * 256 + b[i]; return v; };
+function derRead(b, pos) {
+  let len = b[pos + 1], off = pos + 2;
+  if (len & 0x80) {
+    const cnt = len & 0x7f; len = 0;
+    for (let i = 0; i < cnt; i++) len = len * 256 + b[off + i];
+    off += cnt;
+  }
+  return { tag: b[pos], start: off, end: off + len };
+}
+function derKids(b, node) {
+  const out = []; let p = node.start;
+  while (p < node.end) { const c = derRead(b, p); out.push(c); p = c.end; }
+  return out;
+}
+function derWrap(tag, bytes) {
+  let n = bytes.length; const len = [];
+  if (n < 128) len.push(n);
+  else { const t = []; while (n) { t.unshift(n & 255); n = Math.floor(n / 256); } len.push(0x80 | t.length, ...t); }
+  return Uint8Array.from([tag, ...len, ...bytes]);
+}
+
+// PKCS#1(RSA PRIVATE KEY) → PKCS#8
+function pkcs1ToPkcs8(p1) {
+  const ver = [0x02, 0x01, 0x00];
+  const alg = [0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
+  return derWrap(0x30, Uint8Array.from([...ver, ...alg, ...derWrap(0x04, p1)]));
+}
+
+// 암호화된 PKCS#8 (PBES2 + PBKDF2 + AES-CBC) 풀기
+async function pbes2Decrypt(der, pw) {
+  if (!pw) throw new Error('KCP_PRIVATE_KEY_PW(개인키 비밀번호)가 등록되지 않았습니다.');
+  const top = derKids(der, derRead(der, 0));
+  const alg = derKids(der, top[0]);
+  if (derHex(der, alg[0]) !== '2a864886f70d01050d') throw new Error('지원하지 않는 암호화 형식입니다 (PBES2 아님).');
+  const [kdf, enc] = derKids(der, alg[1]);
+  const kdfP = derKids(der, kdf);
+  if (derHex(der, kdfP[0]) !== '2a864886f70d01050c') throw new Error('지원하지 않는 키 유도 방식입니다 (PBKDF2 아님).');
+  const kp = derKids(der, kdfP[1]);
+  const salt = der.slice(kp[0].start, kp[0].end);
+  const iterations = derInt(der, kp[1]);
+  let hash = 'SHA-1';
+  const prf = kp.slice(2).find((n) => n.tag === 0x30);
+  if (prf) {
+    const po = derHex(der, derKids(der, prf)[0]);
+    if (po === '2a864886f70d0209') hash = 'SHA-256';
+    else if (po !== '2a864886f70d0207') throw new Error('지원하지 않는 PRF 방식입니다: ' + po);
+  }
+  const encP = derKids(der, enc);
+  const encOid = derHex(der, encP[0]);
+  const klen = { '608648016503040102': 128, '608648016503040116': 192, '60864801650304012a': 256 }[encOid];
+  if (!klen) throw new Error(encOid === '2a864886f70d0307'
+    ? '3DES로 암호화된 키라서 지원하지 않습니다.' : '지원하지 않는 암호 방식입니다: ' + encOid);
+  const iv = der.slice(encP[1].start, encP[1].end);
+  const data = der.slice(top[1].start, top[1].end);
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const aes = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations, hash }, base,
+    { name: 'AES-CBC', length: klen }, false, ['decrypt']);
+  try { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, aes, data)); }
+  catch { throw new Error('개인키 비밀번호가 맞지 않습니다 (KCP_PRIVATE_KEY_PW 확인).'); }
+}
+
+let KCP_KEY_CACHE = null;
+async function kcpKey(env) {
+  if (KCP_KEY_CACHE) return KCP_KEY_CACHE;
+  const raw = String(env.KCP_PRIVATE_KEY || '');
+  if (!raw.trim()) throw new Error('KCP_PRIVATE_KEY가 등록되지 않았습니다.');
+  if (/Proc-Type/i.test(raw)) throw new Error('예전 방식(Proc-Type)으로 암호화된 키는 지원하지 않습니다.');
+  const head = (raw.match(/-----BEGIN ([^-]+)-----/) || [])[1] || 'PRIVATE KEY';
+  if (head.includes('CERTIFICATE')) throw new Error('인증서가 등록되어 있습니다. PRIKEY 파일 내용을 넣어 주세요.');
+  const b64 = raw.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+  let der = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  if (head === 'ENCRYPTED PRIVATE KEY') der = await pbes2Decrypt(der, String(env.KCP_PRIVATE_KEY_PW || ''));
+  else if (head === 'RSA PRIVATE KEY') der = pkcs1ToPkcs8(der);
+  KCP_KEY_CACHE = await crypto.subtle.importKey('pkcs8', der,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  return KCP_KEY_CACHE;
+}
+
+// KCP 카드 취소 서명 (site_cd^tno^STSC, SHA256withRSA)
 async function kcpSign(env, text) {
-  const pem = String(env.KCP_PRIVATE_KEY || '').replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
-  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const key = await kcpKey(env);
   const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(text));
   return btoa(String.fromCharCode(...new Uint8Array(sig)));
 }
