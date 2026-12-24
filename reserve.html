@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>온라인 예약</title>
-<link rel="stylesheet" href="css/style.css?v=20261215">
+<link rel="stylesheet" href="css/style.css?v=20261224">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
 <style>
@@ -37,7 +37,6 @@
   .rv-class-time b{font-size:.98rem;color:#222;}
   .rv-class-lv{flex:1;display:flex;flex-direction:column;gap:6px;}
   .rv-lv-row{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;}
-  .rv-lv-name{flex:0 0 52px;font-weight:bold;font-size:.9rem;color:#333;}
   .rv-lv-row .rv-slot{flex:1;text-align:center;padding:8px 6px;}
   .rv-lv-row .rv-slot b{font-size:.95rem;}
   .rv-pick{background:#e8f5e9;color:#1b5e20;border-radius:8px;padding:8px 12px;margin-top:10px;font-weight:bold;font-size:.92rem;}
@@ -60,14 +59,14 @@
   .rv-ticket table{width:100%;border-collapse:collapse;text-align:left;font-size:.95rem;margin-top:10px;}
   .rv-ticket th{color:#666;font-weight:normal;padding:6px 4px;width:30%;border-top:1px solid #eee;vertical-align:top;}
   .rv-ticket td{padding:6px 4px;font-weight:bold;border-top:1px solid #eee;}
-  [hidden]{display:none !important;}
-    @media (max-width:600px){
+  @media (max-width:600px){
     .rv-lv-row{flex-direction:column;align-items:stretch;}
     .rv-lv-row .rv-slot{flex:none;width:100%;}
   }
-
+  [hidden]{display:none !important;}
 </style>
 </head>
+<!-- ⭐️ data-page 이름이 Blogger 팝업의 노출위치와 같아야 합니다 -->
 <body data-page="예약하기">
   <div id="header-placeholder"></div>
 
@@ -125,10 +124,6 @@
         <div class="rv-field">
           <label for="phone">연락처</label>
           <input type="tel" id="phone" maxlength="11" inputmode="numeric" autocomplete="tel" placeholder="숫자만 입력 (예: 01012345678)">
-        </div>
-        <div class="rv-field">
-          <label for="email" id="emailLabel">이메일</label>
-          <input type="email" id="email" maxlength="100" autocomplete="email" placeholder="example@email.com">
         </div>
 
         <!-- 아이스링크 · 튜브 · 이용권 -->
@@ -275,10 +270,7 @@
       const [h, m] = String(t || '').split(':').map(Number);
       return `${h > 12 ? h - 12 : h}시${m ? m + '분' : ''} 교실`;
     };
-    // '초급반 A' → 레벨 '초급반', 반 'A'
-    const lvName = (s) => String(s.round_label).replace(/\s*[A-Z]$/, '').trim();
-    const subName = (s) => { const m = String(s.round_label).match(/([A-Z])$/); return m ? m[1] : ''; };
-    const lvOrder = (n) => (n.includes('초급') ? 0 : n.includes('중급') ? 1 : 2);
+    const lvOrder = (n) => (String(n).includes('초급') ? 0 : String(n).includes('중급') ? 1 : 2);
     const isSeason = () => prog && prog.kind === 'season';
     const isPass = () => prog && prog.kind === 'pass';
     const noDate = () => prog && (prog.kind === 'course' || prog.kind === 'season');
@@ -353,7 +345,7 @@
       const course = prog.kind === 'course';
       const R = cfg.rule;
 
-      // 상단 안내 박스 (강습 / 자유이용권 / 시즌권)
+      // 상단 안내 박스
       let box = '';
       if (course) {
         box = `🎓 <b>접수 대상: ${dot(AGE_MIN)} ~ ${dot(AGE_MAX)} 출생자</b><br>` +
@@ -363,7 +355,7 @@
               `⚠️ 선착순 접수이니 신중하게 신청·결제해 주세요.<br>` +
               `💳 <b>결제 후 환불 불가합니다.</b><br>` +
               `☎️ 강습 문의 <a href="tel:0416603980"><b>041-660-3980</b></a> (궁금한 사항은 전화 문의 후 신청 요망)<br>` +
-              `📅 기수별 ${COURSE_LESSONS}회 강습 (1회 50분) · 교실 시간마다 초급반 30명 / 중급반 30명 (A·B반 각 15명 분반 수업)<br>` +
+              `📅 기수별 ${COURSE_LESSONS}회 강습 (1회 50분) · 교실 시간마다 초급반 30명 / 중급반 30명 (A반 15명/B반 15명 분반 수업)<br>` +
               `🚫 <b>합반·폐강 기준</b> : 각 교실(기수별) 7인 미만 접수시 합반 또는 폐강 가능<br>` +
               `⛸️ 중급반은 초보자 신청 불가 (양발 밀고 팔 젓기 주행 가능자만)`;
       } else if (isSeason()) {
@@ -375,8 +367,7 @@
               `<b>이용시간</b> : 선택한 날 운영시간 내 이용 (입장은 하루 1회)<br>` +
               `<b>이용 가능 시설</b> : 아이스링크 및 아이스튜브 슬라이드<br>` +
               `<b>이용 불가 시설</b> : 놀이기구 등 기타 시설 이용 불가`;
-      }
-      if (prog.id === 'rink') {
+      } else if (prog.id === 'rink') {
         box = `⛸️ <b>아이스링크</b><br>` +
               `💰 1회차 기준 2,000원, 안전장구 포함(안전헬멧, 보호대 세트)<br>` +
               `개인장비(스케이트) 사용자 1,000원<br>` +
@@ -412,7 +403,6 @@
       $('dailyFields').hidden = course;
       $('addrFullBox').hidden = !course;
       $('nameLabel').textContent = course ? '보호자 이름' : '예약자 이름';
-      $('emailLabel').textContent = course ? '이메일 (선택)' : '이메일';
       $('sBirth').min = AGE_MIN;
       $('sBirth').max = AGE_MAX;
       $('sBirthHint').textContent = `※ ${dot(AGE_MIN)} ~ ${dot(AGE_MAX)} 출생자만 신청할 수 있습니다.`;
@@ -481,11 +471,19 @@
         if (!slots.length) {
           $('slotMsg').textContent = d.reason || '선택할 수 있는 항목이 없습니다.';
         } else {
-          $('slotMsg').textContent = isSeason()
-            ? `📅 이용기간: ${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)}`
-            : isPass() ? `이용할 시설을 선택해 주세요.${d.memo ? ' 📌 ' + d.memo : ''}`
-            : (d.memo ? `📌 ${d.memo}` : '');
-          if (course) renderCourse(); else renderDaily();
+          if (isPass()) {
+            // 1일 자유이용권: 버튼 없이 잔여 인원만 표시
+            const s0 = slots[0];
+            $('slots').innerHTML = '';
+            $('slotMsg').textContent = s0.state === 'open' && !blocked
+              ? `🎟️ 아이스링크 + 아이스튜브슬라이드 이용 · 잔여 ${s0.remain} / ${s0.capacity}명${d.memo ? ' 📌 ' + d.memo : ''}`
+              : `🎟️ ${STATE[s0.state] || '예약불가'}`;
+          } else {
+            $('slotMsg').textContent = isSeason()
+              ? `📅 이용기간: ${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)}`
+              : (d.memo ? `📌 ${d.memo}` : '');
+            if (course) renderCourse(); else renderDaily();
+          }
           // 항목이 1개뿐이면(자유이용권·시즌권) 자동 선택
           if (!course && slots.length === 1 && slots[0].state === 'open' && !blocked) {
             slotId = slots[0].id;
@@ -502,7 +500,7 @@
 
     const subText = (s) => (s.state === 'open' ? `잔여 ${s.remain} / ${s.capacity}명` : (STATE[s.state] || '예약불가'));
 
-    // 아이스링크 · 튜브 · 자유이용권 · 시즌권
+    // 아이스링크 · 튜브 · 시즌권
     function renderDaily() {
       $('slots').innerHTML = `<div class="rv-slots">${slots.map((s) => {
         const ok = s.state === 'open' && !blocked;
@@ -512,7 +510,7 @@
       }).join('')}</div>`;
     }
 
-    // 강습: ① 기수 → ② 교실 시간 × 레벨(초급/중급) × 반(A/B)
+    // 강습: ① 기수 → ② 교실 시간 × 반(초급/중급)
     function termState(list) {
       const open = list.filter((s) => s.state === 'open');
       if (open.length) return `잔여 ${open.reduce((a, s) => a + s.remain, 0)}명`;
@@ -584,6 +582,7 @@
       $('pickMsg').textContent = prog.kind === 'course'
         ? `✔ 선택: ${s.term_no}기 · ${classLabel(s.start_time)} (${s.start_time}~${s.end_time}) · ${s.round_label}`
         : isSeason() ? `✔ 선택: 시즌 이용권 (${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)})`
+        : isPass() ? `✔ 선택: ${dot($('date').value)} · 1일 자유이용권 (${s.start_time}~${s.end_time})`
         : `✔ 선택: ${dot($('date').value)} · ${s.round_label} (${s.start_time}~${s.end_time})`;
     }
 
@@ -606,28 +605,21 @@
     }
     $('birth').addEventListener('input', (e) => { e.target.value = fmtBirth(e.target.value); });
 
-    // ---------- 주소 검색 ----------
-    // full=true : 강습 (우편번호 + 도로명 + 상세주소)
-    // full=false: 그 외 (시·도 + 시·군·구 + 읍·면·동만)
-    function openAddr(full) {
+    // ---------- 주소 검색 (강습 전용: 우편번호 + 도로명 + 상세주소) ----------
+    function openAddr() {
       if (!window.daum || !window.daum.Postcode) { alert('주소 검색을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'); return; }
       new daum.Postcode({
         oncomplete: (d) => {
-          if (full) {
-            $('postcode').value = d.zonecode;
-            $('address1').value = d.roadAddress || d.jibunAddress;
-            if (!$('address1').value.includes('서산'))
-              alert('강습은 서산시 관내 거주자만 신청할 수 있습니다.\n서산시 주소를 선택해 주세요.');
-            $('address2').focus();
-          } else {
-            const town = d.bname1 || d.bname || '';   // 읍·면 지역은 bname1, 동 지역은 bname
-            $('addrShort').value = [d.sido, d.sigungu, town].filter(Boolean).join(' ');
-          }
+          $('postcode').value = d.zonecode;
+          $('address1').value = d.roadAddress || d.jibunAddress;
+          if (!$('address1').value.includes('서산'))
+            alert('강습은 서산시 관내 거주자만 신청할 수 있습니다.\n서산시 주소를 선택해 주세요.');
+          $('address2').focus();
         },
       }).open();
     }
-    $('btnAddr').addEventListener('click', () => openAddr(true));
-    $('address1').addEventListener('click', () => openAddr(true));
+    $('btnAddr').addEventListener('click', openAddr);
+    $('address1').addEventListener('click', openAddr);
 
     // ---------- 예약 신청 ----------
     $('form').addEventListener('submit', async (e) => {
@@ -635,7 +627,10 @@
       if (blocked || paying) return;
       const course = prog.kind === 'course';
       const s = slots.find((x) => x.id === slotId);
-            if (!s) return alert(course ? '기수와 교실(반)을 선택해 주세요.' : isSeason() ? '시즌 이용권을 선택해 주세요.' : isPass() ? '이용할 시설을 선택해 주세요.' : '회차를 선택해 주세요.');
+      if (!s) return alert(course ? '기수와 교실(반)을 선택해 주세요.'
+        : isSeason() ? '시즌 이용권을 선택해 주세요.'
+        : isPass() ? '선택한 날짜는 예약할 수 없습니다.'
+        : '회차를 선택해 주세요.');
 
       const body = {
         program_id: prog.id, slot_id: s.id, device: IS_MOBILE ? 'mobile' : 'pc',
@@ -651,11 +646,10 @@
         Object.assign(body, { student_name: sName, student_birth: sBirth, student_note: $('sNote').value.trim() });
       }
 
-      const name = $('name').value.trim(), phone = $('phone').value.replace(/\D/g, ''), email = $('email').value.trim();
+      const name = $('name').value.trim(), phone = $('phone').value.replace(/\D/g, '');
       if (!name) return alert(course ? '보호자 이름을 입력해 주세요.' : '예약자 이름을 입력해 주세요.');
       if (!/^01\d{8,9}$/.test(phone)) return alert('연락처를 숫자만 정확히 입력해 주세요.');
-      if ((email || !course) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return alert('이메일을 확인해 주세요.');
-      Object.assign(body, { name, phone, email });
+      Object.assign(body, { name, phone });
 
       if (course) {
         const a1 = $('address1').value.trim(), a2 = $('address2').value.trim();
@@ -678,6 +672,7 @@
       const what = course
         ? `${s.term_no}기 · ${classLabel(s.start_time)} · ${s.round_label}\n수강생: ${body.student_name}`
         : isSeason() ? `시즌 이용권 (${dot(cfg.rule.start_date)} ~ ${dot(cfg.rule.end_date)}) · ${body.people}명`
+        : isPass() ? `${dot(body.date)} · 1일 자유이용권 · ${body.people}명`
         : `${dot(body.date)} · ${s.round_label} (${s.start_time}~${s.end_time}) · ${body.people}명`;
       if (!confirm(`${what}\n${a ? '결제 금액: ' + won(a) + '\n' : ''}\n이대로 ${a ? '결제를 진행할까요?' : '신청할까요?'}`)) return;
 
@@ -791,6 +786,8 @@
     init();
   })();
   </script>
+
+  <!-- ⭐️ Blogger 팝업 처리 (예약 스크립트보다 아래에 둘 것) -->
+  <script src="js/blogger-content.js?v=20261224"></script>
 </body>
-    <script src="js/blogger-content.js?v=20260813"></script>
 </html>
