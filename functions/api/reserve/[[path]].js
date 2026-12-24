@@ -635,6 +635,17 @@ async function handleCancel(db, env, request) {
   if (block) return json({ error: block }, 409);
 
   const paid = r.status === 'confirmed' && Number(r.amount) > 0;
+    // 수동 환불 모드: 키가 없으면 예약만 취소하고 '환불 대기'로 남김 → 관리자가 KCP에서 카드 취소
+  if (paid && !env.KCP_PRIVATE_KEY) {
+    const res = await db.prepare(
+      `UPDATE reservations SET status='cancelled', cancelled_at=?, cancelled_by='customer',
+         cancel_reason='고객 취소 (환불 대기)'
+       WHERE id=? AND status='confirmed'`
+    ).bind(nowIso(), r.id).run();
+    if (!res.meta.changes) return json({ error: '이미 처리된 예약입니다. 다시 조회해 주세요.' }, 409);
+    return json({ ok: true, refunded: 0, refund_pending: Number(r.amount) });
+  }
+
   if (paid && (!r.pay_tno || !env.KCP_PRIVATE_KEY || !env.KCP_CERT_INFO))
     return json({ error: '지금은 온라인 환불을 처리할 수 없습니다. 고객센터로 문의해 주세요.' }, 503);
 
