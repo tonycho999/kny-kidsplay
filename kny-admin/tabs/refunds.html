@@ -1,67 +1,57 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="robots" content="noindex, nofollow">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>환불 대기 관리</title>
+<!-- kny-admin/tabs/refunds.html : 관리자 탭 조각 (html/head/body 없음) -->
+<div id="rf-root">
 <style>
-  *{box-sizing:border-box;}
-  body{margin:0;font-family:-apple-system,"Malgun Gothic",sans-serif;background:#f2f4f7;color:#222;}
-  .top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;background:#7b1f2b;color:#fff;padding:10px 14px;}
-  .top b{flex:1;font-size:1.05rem;}
-  .top button{background:transparent;border:1px solid #fff;color:#fff;border-radius:6px;padding:4px 10px;cursor:pointer;}
-  main{max-width:900px;margin:0 auto;padding:14px;}
-  .guide{background:#fff;border:1px solid #ddd;border-radius:10px;padding:12px 14px;font-size:.9rem;line-height:1.7;margin-bottom:12px;}
-  .tabs{display:flex;gap:6px;margin-bottom:10px;}
-  .tabs button{flex:1;padding:10px;border:2px solid #7b1f2b;background:#fff;color:#7b1f2b;border-radius:8px;font-weight:bold;cursor:pointer;}
-  .tabs button.on{background:#7b1f2b;color:#fff;}
-  .sum{background:#fff3cd;border:2px solid #f0ad4e;border-radius:10px;padding:10px 14px;font-weight:bold;margin-bottom:12px;}
-  .sum.zero{background:#e8f5e9;border-color:#66bb6a;color:#1b5e20;}
-  .card{background:#fff;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.07);padding:12px 14px;margin-bottom:10px;}
-  .card.warn{border:2px solid #dc3545;}
-  .head{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px dashed #ddd;padding-bottom:8px;margin-bottom:8px;}
-  .head b{color:#7b1f2b;}
-  .amt{font-size:1.3rem;font-weight:bold;color:#c0392b;white-space:nowrap;}
-  .grid{display:grid;grid-template-columns:90px 1fr;gap:4px 8px;font-size:.92rem;}
-  .grid span:nth-child(odd){color:#777;}
-  .tno{font-family:monospace;font-weight:bold;}
-  .mini{border:1px solid #0082c8;background:#fff;color:#0082c8;border-radius:5px;padding:1px 8px;margin-left:6px;font-size:.8rem;cursor:pointer;}
-  .tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.8rem;font-weight:bold;}
-  .tag.wait{background:#ffc107;} .tag.check{background:#dc3545;color:#fff;} .tag.done{background:#28a745;color:#fff;}
-  .alert{background:#f8d7da;color:#842029;border-radius:6px;padding:6px 10px;margin-top:8px;font-size:.85rem;}
-  .btn{width:100%;margin-top:10px;padding:11px;border:0;border-radius:8px;font-weight:bold;font-size:.98rem;cursor:pointer;}
-  .btn.ok{background:#198754;color:#fff;} .btn.undo{background:#fff;color:#dc3545;border:1px solid #dc3545;}
-  .btn:disabled{opacity:.5;cursor:not-allowed;}
-  .empty{text-align:center;color:#666;background:#fff;border-radius:10px;padding:2rem;}
+  #rf-root{max-width:900px;margin:0 auto;padding:6px 0;color:#222;font-family:-apple-system,"Malgun Gothic",sans-serif;}
+  #rf-root *{box-sizing:border-box;}
+  #rf-root .rf-bar{display:flex;gap:8px;align-items:center;margin-bottom:10px;}
+  #rf-root .rf-bar b{flex:1;font-size:1.1rem;color:#7b1f2b;}
+  #rf-root .rf-bar button{border:1px solid #7b1f2b;background:#fff;color:#7b1f2b;border-radius:6px;padding:6px 10px;cursor:pointer;}
+  #rf-root .rf-guide{background:#fff;border:1px solid #ddd;border-radius:10px;padding:12px 14px;font-size:.9rem;line-height:1.7;margin-bottom:12px;}
+  #rf-root .rf-tabs{display:flex;gap:6px;margin-bottom:10px;}
+  #rf-root .rf-tabs button{flex:1;padding:10px;border:2px solid #7b1f2b;background:#fff;color:#7b1f2b;border-radius:8px;font-weight:bold;cursor:pointer;}
+  #rf-root .rf-tabs button.on{background:#7b1f2b;color:#fff;}
+  #rf-root .rf-sum{background:#fff3cd;border:2px solid #f0ad4e;border-radius:10px;padding:10px 14px;font-weight:bold;margin-bottom:12px;}
+  #rf-root .rf-sum.zero{background:#e8f5e9;border-color:#66bb6a;color:#1b5e20;}
+  #rf-root .rf-card{background:#fff;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.07);padding:12px 14px;margin-bottom:10px;}
+  #rf-root .rf-card.warn{border:2px solid #dc3545;}
+  #rf-root .rf-head{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px dashed #ddd;padding-bottom:8px;margin-bottom:8px;}
+  #rf-root .rf-head b{color:#7b1f2b;}
+  #rf-root .rf-amt{font-size:1.3rem;font-weight:bold;color:#c0392b;white-space:nowrap;}
+  #rf-root .rf-grid{display:grid;grid-template-columns:90px 1fr;gap:4px 8px;font-size:.92rem;}
+  #rf-root .rf-grid span:nth-child(odd){color:#777;}
+  #rf-root .rf-tno{font-family:monospace;font-weight:bold;}
+  #rf-root .rf-mini{border:1px solid #0082c8;background:#fff;color:#0082c8;border-radius:5px;padding:1px 8px;margin-left:6px;font-size:.8rem;cursor:pointer;}
+  #rf-root .rf-tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.8rem;font-weight:bold;}
+  #rf-root .rf-tag.wait{background:#ffc107;} #rf-root .rf-tag.check{background:#dc3545;color:#fff;} #rf-root .rf-tag.done{background:#28a745;color:#fff;}
+  #rf-root .rf-alert{background:#f8d7da;color:#842029;border-radius:6px;padding:6px 10px;margin-top:8px;font-size:.85rem;}
+  #rf-root .rf-btn{width:100%;margin-top:10px;padding:11px;border:0;border-radius:8px;font-weight:bold;font-size:.98rem;cursor:pointer;}
+  #rf-root .rf-btn.ok{background:#198754;color:#fff;} #rf-root .rf-btn.undo{background:#fff;color:#dc3545;border:1px solid #dc3545;}
+  #rf-root .rf-btn:disabled{opacity:.5;cursor:not-allowed;}
+  #rf-root .rf-empty{text-align:center;color:#666;background:#fff;border-radius:10px;padding:2rem;}
 </style>
-</head>
-<body>
-  <div class="top">
-    <b>💳 환불 대기 관리</b>
-    <button type="button" id="btnWho">처리자</button>
-    <button type="button" id="btnReload">🔄</button>
-  </div>
 
-  <main>
-    <div class="guide">
-      <b>처리 순서</b><br>
-      ① 거래번호 <b>[복사]</b> → ② <b>KCP 파트너관리자</b>에서 거래를 찾아 <b>카드 취소</b> → ③ 여기서 <b>[KCP 취소 완료 처리]</b><br>
-      ⚠️ 이 화면의 버튼은 <b>기록만 바꿔요.</b> 카드 취소는 반드시 KCP에서 먼저 하세요.
-    </div>
-    <div class="tabs">
-      <button type="button" data-tab="pending" class="on">환불 대기</button>
-      <button type="button" data-tab="done">처리 완료</button>
-    </div>
-    <div id="sum" class="sum">불러오는 중...</div>
-    <div id="list"></div>
-  </main>
+  <div class="rf-bar">
+    <b>💳 환불 대기 관리</b>
+    <button type="button" id="rf-who">처리자</button>
+    <button type="button" id="rf-reload">🔄 새로고침</button>
+  </div>
+  <div class="rf-guide">
+    <b>처리 순서</b><br>
+    ① 거래번호 <b>[복사]</b> → ② <b>KCP 파트너관리자</b>에서 거래를 찾아 <b>카드 취소</b> → ③ 여기서 <b>[KCP 취소 완료 처리]</b><br>
+    ⚠️ 이 화면의 버튼은 <b>기록만 바꿔요.</b> 카드 취소는 반드시 KCP에서 먼저 하세요.
+  </div>
+  <div class="rf-tabs">
+    <button type="button" data-rftab="pending" class="on">환불 대기</button>
+    <button type="button" data-rftab="done">처리 완료</button>
+  </div>
+  <div id="rf-sum" class="rf-sum">불러오는 중...</div>
+  <div id="rf-list"></div>
 
 <script>
 (function () {
   'use strict';
+  const root = document.getElementById('rf-root');
+  if (!root) return;
   const API = '/api/admin/refunds';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -80,36 +70,33 @@
       body: body ? JSON.stringify(body) : undefined,
     });
     const ct = r.headers.get('content-type') || '';
-    if (!ct.includes('json')) throw new Error(`서버 응답 오류 (${r.status})`);
+    if (!ct.includes('json')) throw new Error(`서버 응답 오류 (${r.status}) - API 경로를 확인해 주세요.`);
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || '서버 오류가 발생했습니다.');
     return d;
   }
 
-  // ---------- 처리자 ----------
-  function showWho() { $('btnWho').textContent = who() ? `처리자: ${who()}` : '처리자'; }
-  $('btnWho').onclick = () => {
+  function showWho() { $('rf-who').textContent = who() ? `처리자: ${who()}` : '처리자'; }
+  $('rf-who').onclick = () => {
     const v = prompt('처리자 이름을 입력하세요. 환불 완료 기록에 함께 남습니다.', who());
     if (v === null) return;
     localStorage.setItem('kp_refund_admin', v.trim().slice(0, 20));
     showWho();
   };
 
-  // ---------- 요약 ----------
   function showSum(d) {
     const n = d.pending_count || 0;
-    $('sum').className = 'sum' + (n ? '' : ' zero');
-    $('sum').textContent = n ? `⏳ 환불 대기 ${n}건 · 합계 ${won(d.pending_total)}` : '✅ 환불 대기 건이 없습니다.';
-    document.querySelector('[data-tab="pending"]').textContent = `환불 대기${n ? ' (' + n + ')' : ''}`;
+    $('rf-sum').className = 'rf-sum' + (n ? '' : ' zero');
+    $('rf-sum').textContent = n ? `⏳ 환불 대기 ${n}건 · 합계 ${won(d.pending_total)}` : '✅ 환불 대기 건이 없습니다.';
+    root.querySelector('[data-rftab="pending"]').textContent = `환불 대기${n ? ' (' + n + ')' : ''}`;
   }
 
-  // ---------- 카드 ----------
   function card(x) {
     const reason = x.cancel_reason || '';
     const done = tab === 'done';
     const check = !done && (reason.includes('확인 필요') || reason.includes('처리 중'));
-    const tag = done ? '<span class="tag done">환불 완료</span>'
-      : check ? '<span class="tag check">확인 필요</span>' : '<span class="tag wait">환불 대기</span>';
+    const tag = done ? '<span class="rf-tag done">환불 완료</span>'
+      : check ? '<span class="rf-tag check">확인 필요</span>' : '<span class="rf-tag wait">환불 대기</span>';
     const end = x.date_end || x.date;
     const rows = [
       ['구분', esc(`${x.location} · ${x.time_slot}`)],
@@ -117,7 +104,7 @@
       [x.student_name ? '보호자' : '예약자', esc(`${x.name}${x.student_name ? ' (수강생 ' + x.student_name + ')' : ''} · ${x.people}명`)],
       ['연락처', `<a href="tel:${esc(x.phone)}">${esc(phoneFmt(x.phone))}</a>`],
       ['거래번호', x.pay_tno
-        ? `<span class="tno">${esc(x.pay_tno)}</span><button type="button" class="mini" data-copy="${esc(x.pay_tno)}">복사</button>`
+        ? `<span class="rf-tno">${esc(x.pay_tno)}</span><button type="button" class="rf-mini" data-copy="${esc(x.pay_tno)}">복사</button>`
         : '<span style="color:#c0392b;">없음</span>'],
       ['결제', esc(kst(x.paid_at))],
       ['취소', esc(kst(x.cancelled_at))],
@@ -125,41 +112,40 @@
     if (done) rows.push(['기록', esc(reason)]);
 
     let btn = '';
-    if (!done) btn = `<button type="button" class="btn ok" data-done="${esc(x.code)}" data-amt="${Number(x.amount) || 0}">✅ KCP 취소 완료 처리</button>`;
-    else if (reason.includes('수동 환불 완료')) btn = `<button type="button" class="btn undo" data-undo="${esc(x.code)}">↩ 대기로 되돌리기 (실수 정정)</button>`;
+    if (!done) btn = `<button type="button" class="rf-btn ok" data-done="${esc(x.code)}" data-amt="${Number(x.amount) || 0}">✅ KCP 취소 완료 처리</button>`;
+    else if (reason.includes('수동 환불 완료')) btn = `<button type="button" class="rf-btn undo" data-undo="${esc(x.code)}">↩ 대기로 되돌리기 (실수 정정)</button>`;
 
-    return `<div class="card ${check ? 'warn' : ''}">
-      <div class="head"><div><b>${esc(x.code)}</b> ${tag}</div><div class="amt">${esc(won(x.amount))}</div></div>
-      <div class="grid">${rows.map(([k, v]) => `<span>${esc(k)}</span><span>${v}</span>`).join('')}</div>
-      ${check ? '<div class="alert">⚠️ 자동 환불 도중 멈춘 건이에요. KCP에서 <b>이미 취소됐는지 먼저 확인</b>하고, 승인 상태일 때만 취소하세요.</div>' : ''}
+    return `<div class="rf-card ${check ? 'warn' : ''}">
+      <div class="rf-head"><div><b>${esc(x.code)}</b> ${tag}</div><div class="rf-amt">${esc(won(x.amount))}</div></div>
+      <div class="rf-grid">${rows.map(([k, v]) => `<span>${esc(k)}</span><span>${v}</span>`).join('')}</div>
+      ${check ? '<div class="rf-alert">⚠️ 자동 환불 도중 멈춘 건이에요. KCP에서 <b>이미 취소됐는지 먼저 확인</b>하고, 승인 상태일 때만 취소하세요.</div>' : ''}
       ${btn}
     </div>`;
   }
 
-  // ---------- 목록 ----------
   async function load() {
-    $('list').innerHTML = '<p class="empty">불러오는 중...</p>';
+    $('rf-list').innerHTML = '<p class="rf-empty">불러오는 중...</p>';
     try {
       const d = await call(`list?tab=${tab}`);
       showSum(d);
-      $('list').innerHTML = d.items.length ? d.items.map(card).join('')
-        : `<p class="empty">${tab === 'done' ? '처리 완료된 건이 없습니다.' : '환불 대기 건이 없습니다. 🎉'}</p>`;
+      $('rf-list').innerHTML = d.items.length ? d.items.map(card).join('')
+        : `<p class="rf-empty">${tab === 'done' ? '처리 완료된 건이 없습니다.' : '환불 대기 건이 없습니다. 🎉'}</p>`;
     } catch (e) {
-      $('list').innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+      $('rf-sum').textContent = '⚠️ 불러오기 실패';
+      $('rf-list').innerHTML = `<p class="rf-empty">${esc(e.message)}</p>`;
     }
   }
 
-  document.querySelectorAll('.tabs button').forEach((b) => {
+  root.querySelectorAll('[data-rftab]').forEach((b) => {
     b.onclick = () => {
-      tab = b.dataset.tab;
-      document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+      tab = b.dataset.rftab;
+      root.querySelectorAll('[data-rftab]').forEach((x) => x.classList.toggle('on', x === b));
       load();
     };
   });
-  $('btnReload').onclick = load;
+  $('rf-reload').onclick = load;
 
-  // ---------- 버튼 ----------
-  $('list').addEventListener('click', async (e) => {
+  $('rf-list').addEventListener('click', async (e) => {
     const cp = e.target.closest('[data-copy]');
     if (cp) {
       try {
@@ -169,7 +155,6 @@
       } catch { prompt('거래번호를 복사하세요', cp.dataset.copy); }
       return;
     }
-
     const b = e.target.closest('[data-done],[data-undo]');
     if (!b || busy) return;
     const isDone = !!b.dataset.done;
@@ -178,7 +163,6 @@
       ? `${code} · ${won(b.dataset.amt)}\n\nKCP 파트너관리자에서 카드 취소를 마쳤나요?\n[확인]을 누르면 '환불 완료'로 기록됩니다.`
       : `${code}\n\n'환불 대기'로 되돌릴까요?\n(KCP에서 실제로 취소하지 않았을 때만 되돌리세요)`;
     if (!confirm(msg)) return;
-
     busy = true; b.disabled = true;
     try {
       const d = await call(isDone ? 'done' : 'undo', { code });
@@ -187,14 +171,11 @@
     } catch (err) {
       alert(err.message);
       b.disabled = false;
-    } finally {
-      busy = false;
-    }
+    } finally { busy = false; }
   });
 
   showWho();
   load();
 })();
 </script>
-</body>
-</html>
+</div>
