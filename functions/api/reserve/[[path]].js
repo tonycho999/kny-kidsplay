@@ -691,6 +691,19 @@ export async function onRequest({ request, env, params }) {
     if (m === 'POST' && path === 'ticket')      return await handleTicket(db, request);
     if (m === 'POST' && path === 'lookup')      return await handleLookup(db, request);
     if (m === 'POST' && path === 'cancel')      return await handleCancel(db, env, request);
+        // ⚠️ 임시 점검용 (확인 후 바로 삭제)
+    if (m === 'GET' && path === 'kcp-check') {
+      const t0 = Date.now();
+      try {
+        await kcpSign(env, 'check');
+        const k = await kcpCancel(env, '00000000000000', '연결 점검');
+        return json({ step: 'kcp', ms: Date.now() - t0, res_cd: k.res_cd, res_msg: k.res_msg });
+      } catch (e) {
+        const head = (String(env.KCP_PRIVATE_KEY || '').match(/-----BEGIN ([^-]+)-----/) || [])[1] || '(없음)';
+        return json({ step: 'error', ms: Date.now() - t0, key_head: head, error: String((e && e.message) || e) });
+      }
+    }
+
     return json({ error: 'Not found' }, 404);
   } catch (e) {
     console.error('reserve api error', e);
