@@ -139,7 +139,7 @@
       const reason = x.cancel_reason || '';
       if (x.status === 'cancelled') {
         if (reason.includes('환불 완료'))
-          return '<p class="r-refund">💳 카드 결제가 취소되었습니다. 환불은 카드사에 따라 3~7영업일 정도 걸릴 수 있습니다.</p>';
+          return '<p class="r-refund">💳 카드 결제가 취소되었습니다. 환불은 담당자 확인 후 처리되며, 카드사 반영까지 3~7영업일 정도 걸릴 수 있습니다.</p>';
         if (reason.includes('환불 대기'))
           return '<p class="r-warn">💳 환불이 접수되었습니다. 담당자가 확인한 뒤 카드 결제를 취소해 드립니다. (영업일 기준 1~2일, 카드사 반영은 3~7영업일)</p>';
         return '';
