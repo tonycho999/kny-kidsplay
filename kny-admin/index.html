@@ -40,11 +40,13 @@
     <main class="admin-container">
         <div class="tab-menu">
             <button class="tab-btn active" onclick="switchTab('reservation-tab', this)">📋 예약 내역 관리</button>
+            <button class="tab-btn" onclick="switchTab('refund-tab', this)">🏠 환불 요청</button>
             <button class="tab-btn" onclick="switchTab('homepage-tab', this)">🏠 홈페이지 콘텐츠</button>
             <button class="tab-btn" onclick="switchTab('popup-tab', this)">📢 팝업 및 우천 관리</button>
         </div>
 
         <div id="reservation-tab" class="panel active"></div>
+        <div id="refund-tab" class="panel"></div>
         <div id="homepage-tab" class="panel"></div>
         <div id="popup-tab" class="panel"></div>
     </main>
