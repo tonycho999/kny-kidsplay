@@ -228,7 +228,10 @@
         const d = await api('cancel', Object.assign({ code: b.dataset.code }, last));
         alert(d.refunded
           ? `예약이 취소되었습니다.\n${won(d.refunded)} 카드 결제가 취소되었습니다.`
+          : d.refund_pending
+          ? `예약이 취소되었습니다.\n${won(d.refund_pending)} 환불이 접수되었습니다.\n담당자 확인 후 카드 결제가 취소됩니다. (영업일 기준 1~2일)`
           : '예약이 취소되었습니다.');
+
       } catch (err) {
         alert(err.message);
       } finally {
