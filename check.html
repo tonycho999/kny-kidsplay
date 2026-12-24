@@ -139,9 +139,9 @@
       const reason = x.cancel_reason || '';
       if (x.status === 'cancelled') {
         if (reason.includes('환불 완료'))
-          return '<p class="r-refund">💳 카드 결제가 취소되었습니다. 환불은 담당자 확인 후 처리되며, 카드사 반영까지 3~7영업일 정도 걸릴 수 있습니다.</p>';
+          return '<p class="r-refund">💳 카드 결제가 취소되었습니다. 환불은 담당자 확인 후 처리되며, 카드사 반영까지 3~5영업일 정도 걸릴 수 있습니다.</p>';
         if (reason.includes('환불 대기'))
-          return '<p class="r-warn">💳 환불이 접수되었습니다. 담당자가 확인한 뒤 카드 결제를 취소해 드립니다. (영업일 기준 1~2일, 카드사 반영은 3~7영업일)</p>';
+          return '<p class="r-warn">💳 환불이 접수되었습니다. 담당자가 확인한 뒤 카드 결제를 취소해 드립니다. (영업일 기준 1~2일, 카드사 반영은 3~5영업일)</p>';
         return '';
       }
       if (x.status === 'pending') {
@@ -156,7 +156,7 @@
                   ${x.paid ? `예약 취소 및 ${esc(won(x.amount))} 환불` : '이 예약 취소하기'}
                 </button>`;
       }
-      return `<p class="r-note">🚫 ${esc(x.cancel_block || '온라인으로 취소할 수 없는 예약입니다.')}<br>문의 사항은 고객센터로 연락해 주세요.</p>`;
+        return `<p class="r-note">🚫 ${esc(x.cancel_block || '온라인으로 취소할 수 없는 예약입니다.')}</p>`;
     }
 
     function card(x) {
@@ -217,20 +217,20 @@
       if (!b || b.disabled || busy || !last) return;
       const amount = Number(b.dataset.amount) || 0;
       const msg = amount
-        ? `이 예약을 취소하고 ${won(amount)}을 카드로 환불받으시겠습니까?\n\n취소 후에는 되돌릴 수 없고, QR코드도 사용할 수 없게 됩니다.\n환불은 카드사에 따라 3~7영업일 정도 걸릴 수 있습니다.`
+        ? `이 예약을 취소하고 ${won(amount)}을 카드로 환불받으시겠습니까?\n\n취소 후에는 되돌릴 수 없고, QR코드도 사용할 수 없게 됩니다.\n환불은 카드사에 따라 3~5영업일 정도 걸릴 수 있습니다.`
         : '이 예약을 취소하시겠습니까?\n취소 후에는 되돌릴 수 없고, QR코드도 사용할 수 없게 됩니다.';
       if (!confirm(msg)) return;
 
       busy = true;
       document.querySelectorAll('.cancel-btn').forEach((x) => { x.disabled = true; });
-      b.textContent = amount ? '환불 처리 중... (창을 닫지 마세요)' : '취소 처리 중...';
+      b.textContent = amount ? ''취소 처리 중...';
       try {
         const d = await api('cancel', Object.assign({ code: b.dataset.code }, last));
-        alert(d.refunded
-          ? `예약이 취소되었습니다.\n${won(d.refunded)} 카드 결제가 취소되었습니다.`
-          : d.refund_pending
-          ? `예약이 취소되었습니다.\n${won(d.refund_pending)} 환불이 접수되었습니다.\n담당자 확인 후 카드 결제가 취소됩니다. (영업일 기준 1~2일)`
-          : '예약이 취소되었습니다.');
+      alert(d.message
+        ? d.message
+        : d.refund_pending
+        ? '취소 완료되었습니다. 환불완료까지는 3~5일 소요됩니다.'
+        : '예약이 취소되었습니다.');
 
       } catch (err) {
         alert(err.message);
