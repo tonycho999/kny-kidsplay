@@ -81,6 +81,7 @@ function parseProject(html) {
 async function loadTabs() {
     const tabs = [
         { id: 'reservation-tab', file: 'tabs/reserve_list.html' },
+        { id: 'refund-tab', file: 'tabs/refunds.html' },
         { id: 'homepage-tab', file: 'tabs/homepage_setting.html' },
         { id: 'popup-tab', file: 'tabs/popup_setting.html' }
     ];
