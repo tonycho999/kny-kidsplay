@@ -78,6 +78,17 @@ function parseProject(html) {
 // =====================================================
 // 1. 탭 파일 불러오기 + 초기화
 // =====================================================
+function runScripts(box) {
+    box.querySelectorAll('script').forEach((old) => {
+        const s = document.createElement('script');
+        for (const attr of old.attributes) {
+            s.setAttribute(attr.name, attr.value);
+        }
+        s.textContent = old.textContent;
+        old.replaceWith(s);
+    });
+}
+
 async function loadTabs() {
     const tabs = [
         { id: 'reservation-tab', file: 'tabs/reserve_list.html' },
@@ -90,15 +101,10 @@ async function loadTabs() {
         if (!box) continue;
         try {
             const res = await fetch(tab.file + '?v=' + Date.now());
+            if (!res.ok) throw new Error('HTTP ' + res.status);
             box.innerHTML = await res.text();
-            function runScripts(box) {
-              box.querySelectorAll('script').forEach((old) => {
-               const s = document.createElement('script');
-                s.textContent = old.textContent;
-                old.replaceWith(s);
-          });
-        }
-        } catch (e) { console.error('탭 로드 실패:', tab.file); }
+            runScripts(box);
+        } catch (e) { console.error('탭 로드 실패:', tab.file, e); }
     }
 
     // 장소·회차 정보 (예약자 리스트 필터 + 우천 차단 체크박스)
