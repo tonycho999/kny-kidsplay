@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta name="robots" content="noindex, nofollow">
+<title>강습 신청자 명단</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #f4f6f9;
+    color: #222;
+    font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    line-height: 1.45;
+  }
+  [hidden] { display: none !important; }
+
+  /* 로그인 화면 */
+  .login-wrap {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .login-card {
+    width: 100%;
+    max-width: 380px;
+    background: #fff;
+    border: 1px solid #e1e5eb;
+    border-radius: 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+    padding: 28px 24px;
+  }
+  .login-card h1 {
+    margin: 0 0 6px;
+    font-size: 1.3rem;
+    color: #0b4f8c;
+  }
+  .login-card p {
+    margin: 0 0 18px;
+    font-size: 0.9rem;
+    color: #666;
+  }
+  .pw-box {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .pw-box input {
+    flex: 1;
+    padding: 11px 12px;
+    border: 1px solid #cbd3dc;
+    border-radius: 8px;
+    font-size: 1rem;
+  }
+  .pw-box button {
+    padding: 0 12px;
+    border: 1px solid #cbd3dc;
+    background: #f8f9fb;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: #444;
+    white-space: nowrap;
+  }
+  .login-submit {
+    width: 100%;
+    padding: 12px;
+    border: 0;
+    border-radius: 8px;
+    background: #0b6bcb;
+    color: #fff;
+    font-size: 1rem;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .login-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+  .login-err {
+    min-height: 20px;
+    margin: 10px 0 0;
+    font-size: 0.86rem;
+    color: #c92a2a;
+    text-align: center;
+  }
+
+  /* 메인 화면 */
+  .app {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 20px 16px 40px;
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .topbar h1 {
+    margin: 0;
+    font-size: 1.4rem;
+    color: #0b4f8c;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .btn {
+    border: 1px solid #cbd3dc;
+    background: #fff;
+    color: #222;
+    border-radius: 7px;
+    padding: 8px 12px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:hover { background: #f1f5f9; }
+  .btn.primary { background: #0b6bcb; border-color: #0b6bcb; color: #fff; }
+  .btn.primary:hover { background: #0959a8; }
+  .btn.excel { background: #1f7a4c; border-color: #1f7a4c; color: #fff; }
+  .btn.excel:hover { background: #18623d; }
+
+  /* 반별 정원 카드 */
+  .slot-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .slot-card {
+    text-align: left;
+    background: #fff;
+    border: 1px solid #dde3ea;
+    border-radius: 10px;
+    padding: 12px 13px;
+    cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .slot-card:hover { border-color: #7ab3ef; }
+  .slot-card.active {
+    border: 2px solid #0b6bcb;
+    background: #f0f7ff;
+    padding: 11px 12px;
+  }
+  .slot-card .sc-title {
+    font-weight: 700;
+    font-size: 0.95rem;
+    margin-bottom: 3px;
+    color: #1a2a3a;
+  }
+  .slot-card .sc-sub {
+    font-size: 0.8rem;
+    color: #667085;
+    margin-bottom: 6px;
+  }
+  .slot-card .sc-stat {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 0.84rem;
+  }
+  .pill {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+  }
+  .pill.ok { background: #e6f4ea; color: #137333; }
+  .pill.full { background: #fce8e6; color: #c5221f; }
+  .pill.wait { background: #fff3cd; color: #8a6d00; }
+  .pill.hide { background: #e9ecef; color: #555; }
+
+  /* 필터 바 */
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: #fff;
+    border: 1px solid #dde3ea;
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .filters select, .filters input {
+    padding: 8px 10px;
+    border: 1px solid #cbd3dc;
+    border-radius: 7px;
+    font-size: 0.9rem;
+    background: #fff;
+  }
+  .filters input[type="search"] {
+    flex: 1 1 220px;
+    min-width: 180px;
+  }
+
+  .summary {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.9rem;
+    color: #444;
+    margin: 0 2px 10px;
+  }
+  .summary b { color: #0b4f8c; }
+  .warn-note { color: #c92a2a; font-size: 0.85rem; }
+
+  /* 테이블 */
+  .table-wrap {
+    background: #fff;
+    border: 1px solid #dde3ea;
+    border-radius: 10px;
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+  th, td {
+    border-bottom: 1px solid #eceff3;
+    padding: 10px 9px;
+    vertical-align: top;
+    text-align: left;
+  }
+  th {
+    background: #f6f8fb;
+    color: #334155;
+    font-weight: 700;
+    white-space: nowrap;
+    border-bottom: 2px solid #d5dce4;
+  }
+  tr:last-child td { border-bottom: 0; }
+  tr.row-cancel { background: #fafafa; color: #777; }
+  tr.row-pending { background: #fffdf2; }
+  .c { text-align: center; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.83rem; }
+  .muted { color: #667085; font-size: 0.81rem; }
+  .note-txt { color: #b42318; font-size: 0.82rem; font-weight: 600; white-space: pre-wrap; }
+  .badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #fff;
+  }
+  .badge.confirmed { background: #198754; }
+  .badge.pending { background: #d97706; }
+  .badge.expired { background: #64748b; }
+  .badge.cancelled { background: #6c757d; }
+  .empty { text-align: center; padding: 36px 12px; color: #667085; }
+  .err-box { text-align: center; padding: 28px 12px; color: #c92a2a; }
+
+  .print-only { display: none; }
+  .chk-boxes { display: inline-flex; gap: 4px; }
+  .chk-boxes span {
+    display: inline-block;
+    width: 15px;
+    height: 15px;
+    border: 1px solid #555;
+  }
+
+  /* 인쇄용 출석부 */
+  @media print {
+    @page { size: A4 landscape; margin: 10mm; }
+    body { background: #fff; }
+    .no-print { display: none !important; }
+    .print-only { display: block !important; }
+    th.print-only, td.print-only { display: table-cell !important; }
+    .app { max-width: none; padding: 0; }
+    .table-wrap { border: 0; border-radius: 0; overflow: visible; }
+    table { font-size: 11px; }
+    th, td { border: 1px solid #888; padding: 5px 6px; }
+    th { background: #eee !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .print-head { margin-bottom: 10px; border-bottom: 2px solid #222; padding-bottom: 6px; }
+    .print-head h2 { margin: 0 0 4px; font-size: 17px; }
+    .print-head p { margin: 0; font-size: 11.5px; color: #333; }
+    tr { page-break-inside: avoid; }
+    thead { display: table-header-group; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- 비밀번호 입력 화면 -->
+  <div id="login-view" class="login-wrap" hidden>
+    <form id="login-form" class="login-card" autocomplete="off">
+      <h1>강습 신청자 명단</h1>
+      <p>열람하려면 비밀번호를 입력해 주세요.</p>
+      <div class="pw-box">
+        <input type="password" id="pw-input" placeholder="비밀번호 입력" autocomplete="current-password" required>
+        <button type="button" id="pw-toggle">보기</button>
+      </div>
+      <button type="submit" id="pw-submit" class="login-submit">확인</button>
+      <p id="login-err" class="login-err" role="alert"></p>
+    </form>
+  </div>
+
+  <!-- 메인 목록 화면 -->
+  <main id="app-view" class="app" hidden>
+    <div class="topbar no-print">
+      <h1>강습 신청자 명단</h1>
+      <div class="actions">
+        <button type="button" class="btn primary" id="btn-print">🖨️ 출석부 인쇄</button>
+        <button type="button" class="btn excel" id="btn-csv">📥 CSV 저장</button>
+        <button type="button" class="btn" id="btn-refresh">🔄 새로고침</button>
+        <button type="button" class="btn" id="btn-logout">로그아웃</button>
+      </div>
+    </div>
+
+    <div id="print-meta" class="print-only print-head"></div>
+
+    <div id="slot-cards" class="slot-grid no-print"></div>
+
+    <div class="filters no-print">
+      <select id="f-location" hidden></select>
+      <select id="f-slot">
+        <option value="">전체 기수·교실</option>
+      </select>
+      <select id="f-status">
+        <option value="confirmed">예약확정만</option>
+        <option value="active">확정 + 결제대기(유효)</option>
+        <option value="pending">결제대기만(유효)</option>
+        <option value="cancelled">취소만</option>
+        <option value="all">전체(만료·미결제 포함)</option>
+      </select>
+      <select id="f-sort">
+        <option value="oldest">신청순</option>
+        <option value="name">수강생 가나다순</option>
+        <option value="recent">최신순</option>
+      </select>
+      <input type="search" id="f-q" placeholder="수강생·보호자·연락처·주소·특이사항·예약번호 검색">
+    </div>
+
+    <div id="summary-bar" class="summary no-print"></div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="c" style="width:46px;">No</th>
+            <th>기수 / 교실</th>
+            <th>수강생 (생년월일)</th>
+            <th>보호자 / 연락처</th>
+            <th class="no-print">주소</th>
+            <th>특이사항</th>
+            <th class="no-print">결제 / 상태</th>
+            <th class="c no-print" style="width:62px;">출석</th>
+            <th class="no-print">예약번호</th>
+            <th class="c print-only" style="width:155px;">출석 체크</th>
+          </tr>
+        </thead>
+        <tbody id="tbody">
+          <tr><td colspan="9" class="empty">불러오는 중...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+<script>
+(function () {
+  'use strict';
+  const API = '/api/course_list';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dot = (d) => String(d || '').replace(/-/g, '.');
+  const won = (n) => Number(n || 0).toLocaleString('ko-KR') + '원';
+  const fmtPhone = (p) => {
+    const d = String(p || '').replace(/\D/g, '');
+    if (d.length === 11) return d.replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3');
+    if (d.length === 10) return d.replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3');
+    return String(p || '');
+  };
+  const fmtDate = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d)) return String(iso);
+    return d.toLocaleString('ko-KR', {
+      timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false,
+    });
+  };
+  const todayKST = () => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+
+  let state = { locations: [], slots: [], items: [], summary: {}, truncated: false };
+  let qTimer = null;
+  let seq = 0;
+
+  function showLogin(msg) {
+    $('app-view').hidden = true;
+    $('login-view').hidden = false;
+    $('login-err').textContent = msg || '';
+    $('pw-input').focus();
+  }
+
+  function showApp() {
+    $('login-view').hidden = true;
+    $('app-view').hidden = false;
+  }
+
+  async function loadData(isInit) {
+    const mySeq = ++seq;
+    const sp = new URLSearchParams();
+    const loc = $('f-location').value;
+    const slot = $('f-slot').value;
+    const status = $('f-status').value;
+    const sort = $('f-sort').value;
+    const q = $('f-q').value.trim();
+
+    if (loc) sp.set('location_id', loc);
+    if (slot) sp.set('slot_id', slot);
+    if (status) sp.set('status', status);
+    if (sort) sp.set('sort', sort);
+    if (q) sp.set('q', q);
+
+    if (!isInit) {
+      $('tbody').innerHTML = '<tr><td colspan="9" class="empty">불러오는 중...</td></tr>';
+    }
+
+    try {
+      const res = await fetch(`${API}?${sp.toString()}`, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      if (res.status === 401) {
+        if (mySeq !== seq) return;
+        showLogin(isInit ? '' : '세션이 만료되었습니다. 비밀번호를 다시 입력해 주세요.');
+        return;
+      }
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('json')) throw new Error(`서버 응답 오류 (${res.status})`);
+      const d = await res.json();
+      if (mySeq !== seq) return;
+      if (!res.ok) throw new Error(d.error || '조회에 실패했습니다.');
+
+      state = d;
+      showApp();
+      renderFilters();
+      renderSlotCards();
+      renderSummary();
+      renderTable();
+      renderPrintMeta();
+    } catch (e) {
+      if (mySeq !== seq) return;
+      showApp();
+      $('tbody').innerHTML = `<tr><td colspan="9" class="err-box">${esc(e.message)}</td></tr>`;
+    }
+  }
+
+  function renderFilters() {
+    const locSel = $('f-location');
+    const locKeep = locSel.value;
+    const locs = state.locations || [];
+    if (locs.length > 1) {
+      locSel.hidden = false;
+      locSel.innerHTML = '<option value="">전체 강습 과정</option>' + locs.map((l) =>
+        `<option value="${l.id}">${esc(l.name)}${l.is_active ? '' : ' (숨김)'}</option>`
+      ).join('');
+      if ([...locSel.options].some((o) => o.value === locKeep)) locSel.value = locKeep;
+    } else {
+      locSel.hidden = true;
+      locSel.value = '';
+    }
+
+    const slotSel = $('f-slot');
+    const slotKeep = slotSel.value;
+    const selectedLoc = Number(locSel.value) || 0;
+    const filteredSlots = (state.slots || []).filter((s) => !selectedLoc || s.location_id === selectedLoc);
+    slotSel.innerHTML = '<option value="">전체 기수·교실</option>' + filteredSlots.map((s) => {
+      const prefix = locs.length > 1 && !selectedLoc ? `[${s.location_name}] ` : '';
+      const term = s.term_no ? `${s.term_no}기 ` : '';
+      const activeTag = s.is_active ? '' : ' - 숨김';
+      return `<option value="${s.id}">${esc(`${prefix}${term}${s.slot_name} (${s.start_time}~${s.end_time}) [${s.confirmed_count}/${s.capacity}]${activeTag}`)}</option>`;
+    }).join('');
+    if ([...slotSel.options].some((o) => o.value === slotKeep)) slotSel.value = slotKeep;
+  }
+
+  function slotDateRange(s) {
+    if (!s.term_start) return '';
+    const end = s.term_end || s.term_start;
+    return s.term_start === end ? dot(s.term_start) : `${dot(s.term_start)} ~ ${dot(end).slice(5)}`;
+  }
+
+  function renderSlotCards() {
+    const box = $('slot-cards');
+    const selectedLoc = Number($('f-location').value) || 0;
+    const selectedSlot = Number($('f-slot').value) || 0;
+    const list = (state.slots || []).filter((s) => !selectedLoc || s.location_id === selectedLoc);
+    if (!list.length) {
+      box.innerHTML = '';
+      return;
+    }
+
+    const totalConfirmed = list.reduce((a, s) => a + (Number(s.confirmed_count) || 0), 0);
+    const totalCap = list.reduce((a, s) => a + (Number(s.capacity) || 0), 0);
+    const totalPending = list.reduce((a, s) => a + (Number(s.pending_count) || 0), 0);
+
+    const allCard = `
+      <button type="button" class="slot-card ${selectedSlot === 0 ? 'active' : ''}" data-slot="">
+        <div class="sc-title">전체 반 보기</div>
+        <div class="sc-sub">총 ${list.length}개 교실</div>
+        <div class="sc-stat">
+          <span><b>${totalConfirmed}</b> / ${totalCap}명</span>
+          ${totalPending ? `<span class="pill wait">대기 ${totalPending}</span>` : ''}
+        </div>
+      </button>`;
+
+    const cards = list.map((s) => {
+      const conf = Number(s.confirmed_count) || 0;
+      const cap = Number(s.capacity) || 0;
+      const pend = Number(s.pending_count) || 0;
+      const remain = Math.max(0, cap - conf);
+      const term = s.term_no ? `${s.term_no}기 ` : '';
+      return `
+        <button type="button" class="slot-card ${selectedSlot === s.id ? 'active' : ''}" data-slot="${s.id}">
+          <div class="sc-title">${esc(term + s.slot_name)}</div>
+          <div class="sc-sub">${esc(slotDateRange(s))} · ${esc(s.start_time)}~${esc(s.end_time)}</div>
+          <div class="sc-stat">
+            <span><b>${conf}</b> / ${cap}명</span>
+            ${remain === 0 ? '<span class="pill full">마감</span>' : `<span class="pill ok">잔여 ${remain}</span>`}
+            ${pend ? `<span class="pill wait">대기 ${pend}</span>` : ''}
+            ${s.is_active ? '' : '<span class="pill hide">숨김</span>'}
+          </div>
+        </button>`;
+    }).join('');
+
+    box.innerHTML = allCard + cards;
+  }
+
+  function renderSummary() {
+    const s = state.summary || {};
+    const right = state.truncated
+      ? '<span class="warn-note">화면에는 2,000건까지만 표시됩니다. 교실이나 검색어로 범위를 좁혀 주세요.</span>'
+      : `<span class="muted">조회 기준: ${esc(fmtDate(state.generated_at))}</span>`;
+    $('summary-bar').innerHTML =
+      `<div>조회 <b>${Number(s.total || 0).toLocaleString('ko-KR')}</b>건 · ` +
+      `확정 <b>${Number(s.confirmed || 0).toLocaleString('ko-KR')}</b>명 · ` +
+      `대기 <b>${Number(s.pending || 0).toLocaleString('ko-KR')}</b>명 · ` +
+      `취소 <b>${Number(s.cancelled || 0).toLocaleString('ko-KR')}</b>명 · ` +
+      `확정 결제합계 <b>${esc(won(s.paid_amount))}</b></div>` + right;
+  }
+
+  function statusBadge(x) {
+    if (x.status === 'confirmed') return '<span class="badge confirmed">확정</span>';
+    if (x.status === 'pending') {
+      return x.is_expired
+        ? '<span class="badge expired">대기만료</span>'
+        : '<span class="badge pending">결제대기</span>';
+    }
+    const label = x.cancelled_by === 'system' ? '자동취소' : '취소';
+    return `<span class="badge cancelled">${label}</span>`;
+  }
+
+  function dateText(x) {
+    const end = x.date_end || x.date;
+    return x.date === end ? dot(x.date) : `${dot(x.date)} ~ ${dot(end).slice(5)}`;
+  }
+
+  function renderTable() {
+    const items = state.items || [];
+    if (!items.length) {
+      $('tbody').innerHTML = '<tr><td colspan="9" class="empty">조건에 맞는 신청자가 없습니다.</td></tr>';
+      return;
+    }
+
+    $('tbody').innerHTML = items.map((x, idx) => {
+      const rowCls = x.status === 'cancelled' ? 'row-cancel' : (x.status === 'pending' && !x.is_expired ? 'row-pending' : '');
+      const payTxt = Number(x.amount) > 0
+        ? `${esc(won(x.amount))}${x.paid_at ? `<div class="muted">${esc(fmtDate(x.paid_at))}</div>` : ''}`
+        : '<span class="muted">무료</span>';
+      const cancelInfo = x.status === 'cancelled' && x.cancel_reason
+        ? `<div class="muted">${esc(x.cancel_reason)}</div>` : '';
+      return `
+        <tr class="${rowCls}">
+          <td class="c">${idx + 1}</td>
+          <td>
+            <b>${esc(x.time_slot || x.slot_name || '')}</b>
+            <div class="muted">${esc(dateText(x))}<br>${esc(x.start_time)}~${esc(x.end_time)}</div>
+          </td>
+          <td>
+            <b>${esc(x.student_name || '-')}</b>
+            <div class="muted">${esc(dot(x.student_birth || '-'))}</div>
+          </td>
+          <td>
+            <b>${esc(x.name || '-')}</b>
+            <div>${esc(fmtPhone(x.phone))}</div>
+          </td>
+          <td class="no-print">${esc(x.address || '-')}</td>
+          <td>${x.student_note ? `<span class="note-txt">${esc(x.student_note)}</span>` : '<span class="muted">-</span>'}</td>
+          <td class="no-print">${statusBadge(x)}<div>${payTxt}</div>${cancelInfo}</td>
+          <td class="c no-print">${x.checkin_count > 0 ? `<b>${x.checkin_count}회</b>` : '<span class="muted">-</span>'}</td>
+          <td class="mono no-print">${esc(x.reservation_code)}</td>
+          <td class="c print-only"><div class="chk-boxes"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div></td>
+        </tr>`;
+    }).join('');
+  }
+
+  function renderPrintMeta() {
+    const slotId = Number($('f-slot').value) || 0;
+    const slot = (state.slots || []).find((s) => s.id === slotId);
+    const statusText = $('f-status').selectedOptions[0]?.textContent || '';
+    const title = slot
+      ? `강습 출석부 · ${slot.term_no ? slot.term_no + '기 ' : ''}${slot.slot_name}`
+      : '강습 신청자 명단';
+    const sub = slot
+      ? `기간: ${slotDateRange(slot)} · 시간: ${slot.start_time}~${slot.end_time} · 정원: ${slot.capacity}명 · `
+      : '';
+    $('print-meta').innerHTML =
+      `<h2>${esc(title)}</h2>` +
+      `<p>${esc(sub)}조건: ${esc(statusText)} · 표시 인원: ${(state.items || []).length}명 · 출력일시: ${esc(fmtDate(new Date().toISOString()))}</p>`;
+  }
+
+  function downloadCsv() {
+    const items = state.items || [];
+    if (!items.length) return alert('저장할 명단이 없습니다.');
+
+    const head = [
+      '연번', '상태', '강습명', '기수', '교실', '시작일', '종료일', '시작시간', '종료시간',
+      '수강생', '수강생 생년월일', '보호자', '연락처', '주소', '특이사항',
+      '결제금액', '거래번호', '결제일시', '출석횟수', '예약번호', '취소사유', '취소일시',
+    ];
+    const cell = (v) => {
+      let s = String(v ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const statusLabel = (x) => {
+      if (x.status === 'confirmed') return '확정';
+      if (x.status === 'pending') return x.is_expired ? '대기만료' : '결제대기';
+      return x.cancelled_by === 'system' ? '자동취소' : '취소';
+    };
+
+    const rows = items.map((x, i) => [
+      i + 1, statusLabel(x), x.location, x.term_no ? `${x.term_no}기` : '', x.slot_name || x.time_slot,
+      x.date, x.date_end || x.date, x.start_time, x.end_time,
+      x.student_name, x.student_birth, x.name, fmtPhone(x.phone), x.address, x.student_note,
+      x.amount, x.pay_tno, fmtDate(x.paid_at), x.checkin_count, x.reservation_code,
+      x.cancel_reason, fmtDate(x.cancelled_at),
+    ]);
+
+    const csv = '\uFEFF' + [head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+    const slotId = Number($('f-slot').value) || 0;
+    const slot = (state.slots || []).find((s) => s.id === slotId);
+    const label = slot
+      ? `${slot.term_no ? slot.term_no + '기_' : ''}${slot.slot_name}`.replace(/[\\/:*?"<>|\s]+/g, '_')
+      : '전체';
+
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `강습신청자_${label}_${todayKST()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // 이벤트 연결
+  $('pw-toggle').addEventListener('click', () => {
+    const inp = $('pw-input');
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    $('pw-toggle').textContent = show ? '숨김' : '보기';
+  });
+
+  $('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('pw-submit');
+    const err = $('login-err');
+    btn.disabled = true;
+    err.textContent = '';
+    try {
+      const res = await fetch(API, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'login', password: $('pw-input').value }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        err.textContent = d.error || '비밀번호 확인에 실패했습니다.';
+        $('pw-input').select();
+        return;
+      }
+      $('pw-input').value = '';
+      await loadData(false);
+    } catch {
+      err.textContent = '서버에 연결하지 못했습니다.';
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('btn-logout').addEventListener('click', async () => {
+    await fetch(API, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    }).catch(() => {});
+    state = { locations: [], slots: [], items: [], summary: {}, truncated: false };
+    showLogin('');
+  });
+
+  $('slot-cards').addEventListener('click', (e) => {
+    const card = e.target.closest('.slot-card');
+    if (!card) return;
+    $('f-slot').value = card.dataset.slot || '';
+    loadData(false);
+  });
+
+  $('f-location').addEventListener('change', () => {
+    $('f-slot').value = '';
+    loadData(false);
+  });
+  ['f-slot', 'f-status', 'f-sort'].forEach((id) => {
+    $(id).addEventListener('change', () => loadData(false));
+  });
+  $('f-q').addEventListener('input', () => {
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => loadData(false), 250);
+  });
+  $('btn-refresh').addEventListener('click', () => loadData(false));
+  $('btn-csv').addEventListener('click', downloadCsv);
+  $('btn-print').addEventListener('click', () => {
+    renderPrintMeta();
+    window.print();
+  });
+
+  // 초기 접속: 세션이 있으면 바로 명단 표시, 없으면 비밀번호 화면 표시
+  loadData(true);
+})();
+</script>
+</body>
+</html>
