@@ -1,6 +1,7 @@
 // functions/api/admin/reservations/[[path]].js — 관리자 예약자 리스트
-//   GET /api/admin/reservations/options
-//   GET /api/admin/reservations/list?location_id=&date=&slot_id=&status=&q=
+//   GET  /api/admin/reservations/options
+//   GET  /api/admin/reservations/list?location_id=&date=&slot_id=&status=&q=
+//   POST /api/admin/reservations/cancel  { code, reason }
 // ⚠️ 개인정보를 돌려주므로 Cloudflare Access로 /api/admin/* 보호 필수
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), {
@@ -98,15 +99,57 @@ async function handleList(db, url) {
   return json({ items: results.slice(0, LIMIT), truncated: results.length > LIMIT, summary });
 }
 
+// 관리자 강제 취소 (강습·당일·입장 기록 제한 없음)
+async function handleCancel(db, request) {
+  let b;
+  try { b = await request.json(); } catch { return json({ error: '잘못된 요청입니다.' }, 400); }
+
+  const code = String((b && b.code) || '').trim().toUpperCase();
+  const memo = String((b && b.reason) || '').trim().slice(0, 80);
+  if (!code || code.length > 30) return json({ error: '예약번호가 올바르지 않습니다.' }, 400);
+
+  let admin = '';
+  try { admin = decodeURIComponent(request.headers.get('x-admin') || '').trim().slice(0, 20); } catch {}
+
+  const r = await db.prepare(
+    'SELECT id, status, amount FROM reservations WHERE reservation_code = ?'
+  ).bind(code).first();
+  if (!r) return json({ error: '예약을 찾을 수 없습니다.' }, 404);
+  if (r.status === 'cancelled') return json({ error: '이미 취소된 예약입니다.' }, 409);
+
+  const paid = r.status === 'confirmed' && Number(r.amount) > 0;
+  const tag = admin ? `관리자(${admin}) 취소` : '관리자 취소';
+  const base = memo ? `${tag}: ${memo}` : tag;
+  const cancelReason = paid ? `${base} (환불 대기)` : base;
+  const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+  const upd = await db.prepare(
+    `UPDATE reservations
+     SET status = 'cancelled', cancelled_at = ?, cancelled_by = 'admin', cancel_reason = ?
+     WHERE id = ? AND status = ?`
+  ).bind(nowIso, cancelReason, r.id, r.status).run();
+
+  if (!upd.meta.changes) {
+    return json({ error: '이미 상태가 변경된 예약입니다. 새로고침해 주세요.' }, 409);
+  }
+
+  return json({
+    ok: true,
+    refund_pending: paid ? Number(r.amount) : 0,
+    cancel_reason: cancelReason,
+  });
+}
+
 export async function onRequest({ request, env, params }) {
   const db = env.DB;
   if (!db) return json({ error: 'DB 연결(DB 바인딩)이 설정되지 않았습니다.' }, 500);
-  if (request.method !== 'GET') return json({ error: 'Not found' }, 404);
   const url = new URL(request.url);
   const path = [].concat(params.path || []).join('/');
+  const m = request.method;
   try {
-    if (path === 'options') return await handleOptions(db);
-    if (path === 'list') return await handleList(db, url);
+    if (m === 'GET'  && path === 'options') return await handleOptions(db);
+    if (m === 'GET'  && path === 'list')    return await handleList(db, url);
+    if (m === 'POST' && path === 'cancel')  return await handleCancel(db, request);
     return json({ error: 'Not found' }, 404);
   } catch (e) {
     console.error('admin reservations error', e);
