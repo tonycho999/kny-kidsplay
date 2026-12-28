@@ -17,6 +17,27 @@ const nowKST = () => new Intl.DateTimeFormat('sv-SE', {
   hour: '2-digit', minute: '2-digit', hour12: false,
 }).format(new Date());
 
+// 기존 cancel_reason에서 뒤쪽 환불 상태 문구만 떼어내어 원본 주체·사유 보존
+function basePendingReason(cur) {
+  const stripped = String(cur.cancel_reason || '')
+    .replace(/\s*\((환불 대기|환불 처리 중|환불 확인 필요[^)]*)\)\s*$/, '')
+    .trim();
+  if (!stripped || /환불 대기|처리 중|확인 필요/.test(stripped)) {
+    return cur.cancelled_by === 'admin' ? '관리자 취소' : '고객 취소';
+  }
+  return stripped;
+}
+
+function baseDoneReason(cur) {
+  const stripped = String(cur.cancel_reason || '')
+    .replace(/\s*\(KCP 수동 환불 완료.*\)\s*$/, '')
+    .trim();
+  if (!stripped || /환불 완료/.test(stripped)) {
+    return cur.cancelled_by === 'admin' ? '관리자 취소' : '고객 취소';
+  }
+  return stripped;
+}
+
 async function summary(db) {
   const p = await db.prepare(`SELECT COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS amt FROM reservations WHERE ${PENDING}`).first();
   return { pending_count: p.cnt || 0, pending_total: p.amt || 0 };
@@ -59,7 +80,12 @@ export async function onRequest({ request, env, params }) {
     if (m === 'POST' && path === 'done') {
       const code = await readCode(request);
       if (!code) return json({ error: '예약번호가 올바르지 않습니다.' }, 400);
-      const reason = `고객 취소 (KCP 수동 환불 완료 ${nowKST()}${who ? ' · ' + who : ''})`;
+      const cur = await db.prepare(
+        `SELECT cancel_reason, cancelled_by FROM reservations WHERE reservation_code=? AND ${PENDING}`
+      ).bind(code).first();
+      if (!cur) return json({ error: '이미 처리되었거나 환불 대기 건이 아닙니다. 새로고침해 주세요.' }, 409);
+
+      const reason = `${basePendingReason(cur)} (KCP 수동 환불 완료 ${nowKST()}${who ? ' · ' + who : ''})`;
       const r = await db.prepare(`UPDATE reservations SET cancel_reason=? WHERE reservation_code=? AND ${PENDING}`)
         .bind(reason, code).run();
       if (!r.meta.changes) return json({ error: '이미 처리되었거나 환불 대기 건이 아닙니다. 새로고침해 주세요.' }, 409);
@@ -69,10 +95,17 @@ export async function onRequest({ request, env, params }) {
     if (m === 'POST' && path === 'undo') {
       const code = await readCode(request);
       if (!code) return json({ error: '예약번호가 올바르지 않습니다.' }, 400);
-      const r = await db.prepare(
-        `UPDATE reservations SET cancel_reason='고객 취소 (환불 대기)'
+      const cur = await db.prepare(
+        `SELECT cancel_reason, cancelled_by FROM reservations
          WHERE reservation_code=? AND status='cancelled' AND cancel_reason LIKE '%수동 환불 완료%'`
-      ).bind(code).run();
+      ).bind(code).first();
+      if (!cur) return json({ error: '되돌릴 수 없는 건입니다. (자동 환불 완료 건은 되돌릴 수 없어요)' }, 409);
+
+      const reason = `${baseDoneReason(cur)} (환불 대기)`;
+      const r = await db.prepare(
+        `UPDATE reservations SET cancel_reason=?
+         WHERE reservation_code=? AND status='cancelled' AND cancel_reason LIKE '%수동 환불 완료%'`
+      ).bind(reason, code).run();
       if (!r.meta.changes) return json({ error: '되돌릴 수 없는 건입니다. (자동 환불 완료 건은 되돌릴 수 없어요)' }, 409);
       return json({ ok: true, ...(await summary(db)) });
     }
