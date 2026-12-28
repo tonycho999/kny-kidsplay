@@ -502,6 +502,10 @@ function initReserveList() {
     rv$('rv-today').addEventListener('click', () => { rv$('rv-date').value = todayKST(); loadReservationList(); });
     rv$('rv-refresh').addEventListener('click', async () => { await loadRvOptions(); fillRainSlotCheckboxes(); loadReservationList(); });
     rv$('rv-csv').addEventListener('click', downloadReservationCsv);
+    rv$('rv-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-rv-cancel]');
+        if (btn) adminCancelReservation(btn);
+    });
 
     loadReservationList();
 }
@@ -519,7 +523,7 @@ async function loadReservationList() {
     add('status', 'rv-status');
     add('q', 'rv-search');
 
-    tbody.innerHTML = '<tr><td colspan="7" style="padding:20px;">불러오는 중...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="padding:20px;">불러오는 중...</td></tr>';
     try {
         const res = await fetch('/api/admin/reservations/list?' + q.toString(), { cache: 'no-store' });
         const ct = res.headers.get('content-type') || '';
@@ -539,11 +543,11 @@ async function loadReservationList() {
 
         tbody.innerHTML = rvItems.length
             ? rvItems.map(rvRow).join('')
-            : '<tr><td colspan="7" style="padding:25px; color:#888;">조회된 예약이 없습니다.</td></tr>';
+            : '<tr><td colspan="8" style="padding:25px; color:#888;">조회된 예약이 없습니다.</td></tr>';
     } catch (e) {
         if (seq !== rvSeq) return;
         rvItems = [];
-        tbody.innerHTML = `<tr><td colspan="7" style="padding:20px; color:#dc3545;">${escapeHtml(e.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="padding:20px; color:#dc3545;">${escapeHtml(e.message)}</td></tr>`;
     }
 }
 
@@ -574,6 +578,16 @@ function rvRow(x) {
     if (x.status === 'cancelled')
         status += `<br><span style="font-size:0.8rem; color:#888;">${escapeHtml(x.cancel_reason || '')}${x.cancelled_at ? '<br>' + escapeHtml(formatDate(x.cancelled_at)) : ''}</span>`;
 
+    const action = x.status === 'cancelled'
+        ? '<span style="color:#aaa; font-size:0.85rem;">-</span>'
+        : `<button type="button"
+                data-rv-cancel="${escapeHtml(x.reservation_code)}"
+                data-rv-name="${escapeHtml(x.name)}"
+                data-rv-status="${escapeHtml(x.status)}"
+                data-rv-amount="${Number(x.amount) || 0}"
+                data-rv-checkin="${Number(x.checkin_days) || 0}"
+                style="padding:5px 10px; border:0; border-radius:4px; background:#dc3545; color:#fff; font-size:0.82rem; font-weight:bold; cursor:pointer; white-space:nowrap;">강제 취소</button>`;
+
     return `
         <tr${x.status === 'cancelled' ? ' style="opacity:0.6;"' : ''}>
             <td>${escapeHtml(rvDateText(x))}<br><b>${escapeHtml(x.location)}</b><br>${escapeHtml(x.time_slot)} ${escapeHtml(x.start_time)}~${escapeHtml(x.end_time)}</td>
@@ -583,7 +597,61 @@ function rvRow(x) {
             <td>${course ? 1 : escapeHtml(x.people)}명</td>
             <td>${pay}</td>
             <td>${status}</td>
+            <td>${action}</td>
         </tr>`;
+}
+
+async function adminCancelReservation(btn) {
+    const code = btn.dataset.rvCancel;
+    const name = btn.dataset.rvName || '';
+    const status = btn.dataset.rvStatus || '';
+    const amount = Number(btn.dataset.rvAmount) || 0;
+    const checkins = Number(btn.dataset.rvCheckin) || 0;
+    const isPaid = status === 'confirmed' && amount > 0;
+
+    let head = `[강제 취소]\n예약번호: ${code}\n예약자: ${name}`;
+    if (isPaid) head += `\n결제금액: ${won(amount)}원 (취소 시 '환불 대기'로 기록됨)`;
+    if (checkins > 0) head += `\n⚠️ 이미 입장 기록이 ${checkins}회 있는 예약입니다.`;
+
+    const rawReason = prompt(`${head}\n\n취소 사유를 입력하세요 (비워두면 '관리자 취소'로 저장):`, '');
+    if (rawReason === null) return;
+    const reason = rawReason.trim().slice(0, 80);
+
+    let confirmMsg = `${code} (${name}) 예약을 강제 취소할까요?\n사유: ${reason || '관리자 취소'}`;
+    if (isPaid) {
+        confirmMsg += `\n\n⚠️ 이 버튼은 예약 기록만 취소합니다.\n카드 취소는 [환불 대기 관리] 탭에서 KCP로 직접 처리해 주세요.`;
+    }
+    if (!confirm(confirmMsg)) return;
+
+    const adminName = (localStorage.getItem('kp_refund_admin') || '').trim().slice(0, 20);
+    btn.disabled = true;
+    btn.textContent = '처리 중...';
+    try {
+        const res = await fetch('/api/admin/reservations/cancel', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: {
+                'content-type': 'application/json',
+                'x-admin': encodeURIComponent(adminName),
+            },
+            body: JSON.stringify({ code, reason }),
+        });
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('json')) {
+            throw new Error('관리자 API에 연결하지 못했습니다. 페이지를 새로고침해 주세요.');
+        }
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || '취소 처리에 실패했습니다.');
+
+        alert(d.refund_pending
+            ? `강제 취소되었습니다.\n'환불 대기'로 등록되었으니 [환불 대기 관리] 탭에서 새로고침 후 KCP 카드 취소를 진행해 주세요.`
+            : '강제 취소되었습니다.');
+        await loadReservationList();
+    } catch (e) {
+        alert(e.message);
+        btn.disabled = false;
+        btn.textContent = '강제 취소';
+    }
 }
 
 // 현재 화면에 조회된 예약을 엑셀(CSV)로 저장
