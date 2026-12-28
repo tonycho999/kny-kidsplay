@@ -523,7 +523,7 @@ async function loadReservationList() {
     add('status', 'rv-status');
     add('q', 'rv-search');
 
-    tbody.innerHTML = '<tr><td colspan="8" style="padding:20px;">불러오는 중...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" style="padding:20px;">불러오는 중...</td></tr>';
     try {
         const res = await fetch('/api/admin/reservations/list?' + q.toString(), { cache: 'no-store' });
         const ct = res.headers.get('content-type') || '';
@@ -543,11 +543,11 @@ async function loadReservationList() {
 
         tbody.innerHTML = rvItems.length
             ? rvItems.map(rvRow).join('')
-            : '<tr><td colspan="8" style="padding:25px; color:#888;">조회된 예약이 없습니다.</td></tr>';
+            : '<tr><td colspan="7" style="padding:25px; color:#888;">조회된 예약이 없습니다.</td></tr>';
     } catch (e) {
         if (seq !== rvSeq) return;
         rvItems = [];
-        tbody.innerHTML = `<tr><td colspan="8" style="padding:20px; color:#dc3545;">${escapeHtml(e.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="padding:20px; color:#dc3545;">${escapeHtml(e.message)}</td></tr>`;
     }
 }
 
@@ -573,20 +573,18 @@ function rvRow(x) {
         : '<span style="color:#888;">무료</span>';
 
     let status = `<span style="display:inline-block; padding:3px 8px; border-radius:4px; color:#fff; background:${stColor}; font-weight:bold;">${escapeHtml(stText)}</span>`;
+    if (x.status !== 'cancelled')
+        status += `<br><button type="button"
+            data-rv-cancel="${escapeHtml(x.reservation_code)}"
+            data-rv-name="${escapeHtml(x.name)}"
+            data-rv-status="${escapeHtml(x.status)}"
+            data-rv-amount="${Number(x.amount) || 0}"
+            data-rv-checkin="${Number(x.checkin_days) || 0}"
+            style="margin-top:6px; padding:4px 10px; border:0; border-radius:4px; background:#dc3545; color:#fff; font-size:0.8rem; font-weight:bold; cursor:pointer; white-space:nowrap;">강제 취소</button>`;
     if (Number(x.checkin_days) > 0)
         status += `<br><span style="font-size:0.8rem; color:#0d6efd;">입장 ${escapeHtml(x.checkin_days)}회${x.last_checkin ? `<br>(최근 ${escapeHtml(formatDate(x.last_checkin))})` : ''}</span>`;
     if (x.status === 'cancelled')
         status += `<br><span style="font-size:0.8rem; color:#888;">${escapeHtml(x.cancel_reason || '')}${x.cancelled_at ? '<br>' + escapeHtml(formatDate(x.cancelled_at)) : ''}</span>`;
-
-    const action = x.status === 'cancelled'
-        ? '<span style="color:#aaa; font-size:0.85rem;">-</span>'
-        : `<button type="button"
-                data-rv-cancel="${escapeHtml(x.reservation_code)}"
-                data-rv-name="${escapeHtml(x.name)}"
-                data-rv-status="${escapeHtml(x.status)}"
-                data-rv-amount="${Number(x.amount) || 0}"
-                data-rv-checkin="${Number(x.checkin_days) || 0}"
-                style="padding:5px 10px; border:0; border-radius:4px; background:#dc3545; color:#fff; font-size:0.82rem; font-weight:bold; cursor:pointer; white-space:nowrap;">강제 취소</button>`;
 
     return `
         <tr${x.status === 'cancelled' ? ' style="opacity:0.6;"' : ''}>
@@ -597,7 +595,6 @@ function rvRow(x) {
             <td>${course ? 1 : escapeHtml(x.people)}명</td>
             <td>${pay}</td>
             <td>${status}</td>
-            <td>${action}</td>
         </tr>`;
 }
 
